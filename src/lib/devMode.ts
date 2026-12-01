@@ -69,6 +69,7 @@ interface DevData {
   sandboxFrcdleSpins?: DevFrcdleSpin[];
   /** Achievements earned in the sandbox (id → when), kept apart from the account's real ones. */
   sandboxAchievements?: Record<string, string>;
+<<<<<<< HEAD
   /** TCG cards pulled in the sandbox (card id → copies), kept apart from the account's real binder. */
   sandboxTcgCards?: Record<string, number>;
   /** ScouTCG decks built in the sandbox (from the sandbox's cards), kept apart from the account's. */
@@ -77,6 +78,10 @@ interface DevData {
   sandboxGodPacks?: number;
   /** Which of SANDBOX_GOD_PACK_GRANTS this sandbox has already been given. */
   sandboxGodPackGrants?: string[];
+=======
+  /** Days the app was opened during each seasonal event (event id → "YYYY-MM-DD" days), kept apart from the account's. */
+  sandboxSeasonalLogins?: Record<string, string[]>;
+>>>>>>> origin/main
   teams: Array<{ team_number: number; nickname: string }>;
   gameProfile: GameProfile;
   scoutingSubmissions: Array<{
@@ -406,6 +411,7 @@ export function buyDevFrcdleSpin(
 }
 
 // ---------------------------------------------------------------------------
+<<<<<<< HEAD
 // TCG (sandbox stand-in for open_tcg_pack and the binder)
 // ---------------------------------------------------------------------------
 
@@ -494,6 +500,25 @@ export function deleteDevTcgDeck(userId: string, deckId: string): void {
   const data = getDevData(userId);
   data.sandboxTcgDecks = (data.sandboxTcgDecks ?? []).filter((deck) => deck.id !== deckId);
   saveDevData(userId, data);
+=======
+// Seasonal event logins (sandbox stand-in for record_seasonal_login)
+// ---------------------------------------------------------------------------
+
+/** Records `day` for a seasonal event in the sandbox; how many days it has for the event. */
+export function recordDevSeasonalLogin(userId: string, eventId: string, day: string): number {
+  const data = getDevData(userId);
+  const logins = { ...(data.sandboxSeasonalLogins ?? {}) };
+  const days = new Set(logins[eventId] ?? []);
+  days.add(day);
+  logins[eventId] = [...days];
+  data.sandboxSeasonalLogins = logins;
+  saveDevData(userId, data);
+  return days.size;
+}
+
+export function getDevSeasonalLoginDays(userId: string, eventId: string): number {
+  return (getDevData(userId).sandboxSeasonalLogins?.[eventId] ?? []).length;
+>>>>>>> origin/main
 }
 
 // ---------------------------------------------------------------------------
