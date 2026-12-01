@@ -24,7 +24,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ArrowLeft, Lock, Coins } from "lucide-react";
 import type { GameDefinition, GameProfile } from "@/types";
-import { GAMES } from "@/config/games";
+import { GAMES as ALL_GAMES } from "@/config/games";
 import { getGameProfile, purchaseGame } from "@/lib/gameProfiles";
 import { GameCard } from "@/components/GameCard";
 import { GamePurchaseDialog } from "@/components/GamePurchaseDialog";
@@ -41,6 +41,10 @@ import {
 } from "@/lib/devMode";
 import { getUserRescouts } from "@/lib/matchRescouts";
 import { SUSPICIOUS_REASON_PREFIX } from "@/lib/suspiciousSubmissions";
+
+
+// Games with their own page (ScouTCG) can't open in the in-match game player
+const GAMES = ALL_GAMES.filter((game) => !game.route);
 
 export default function ScoutConfig() {
   const { match_id: param_match_id } = useParams();

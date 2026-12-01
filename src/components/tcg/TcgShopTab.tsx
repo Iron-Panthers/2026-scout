@@ -1,16 +1,21 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { BookOpen, Coins, Loader2 } from "lucide-react";
+import { BookOpen, Coins, Eye, Layers, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useDevMode } from "@/contexts/DevModeContext";
 import { unlockAchievement } from "@/lib/achievements";
-import { getBinder, getTcgPacks, openTcgPack, setCodeFor, TCG_RARITIES, type PulledCard, type TcgCard, type TcgPack } from "@/lib/tcg";
+import { getBinder, getTcgPacks, openTcgPack, setCodeFor, TCG_RARITIES, TCG_RARITY_LABEL, type PulledCard, type TcgCard, type TcgPack } from "@/lib/tcg";
 import { PackOpening, TcgPackArt } from "./PackOpening";
+import { TcgCard as TcgCardView } from "./TcgCard";
 import mttd26Cover from "@/assets/tcg/mttd26-cover.png";
 
 type Pack = TcgPack & { cards: TcgCard[] };
+
+/** Packs opened at once by the bulk button. */
+const BULK_PACKS = 10;
 
 /** The achievement for collecting every card in a set. */
 const SET_ACHIEVEMENTS: Record<string, string> = { mttd26: "mad_collector" };
@@ -28,8 +33,11 @@ export function TcgShopTab({ userId, points, onPointsChange }: { userId: string;
   const { toast } = useToast();
   const [packs, setPacks] = useState<Pack[] | null>(null);
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
-  const [opening, setOpening] = useState<string | null>(null);
-  const [pulled, setPulled] = useState<{ pack: Pack; cards: PulledCard[] } | null>(null);
+  // The pack being opened, and how many at once
+  const [opening, setOpening] = useState<{ id: string; times: number } | null>(null);
+  const [pulled, setPulled] = useState<{ pack: Pack; packs: PulledCard[][]; godPacks: boolean[] } | null>(null);
+  // Dev mode only: every card in a pack's set, face up
+  const [viewing, setViewing] = useState<Pack | null>(null);
   // Dev mode opens packs into the sandbox's binder, with its points
   const { devMode } = useDevMode();
 
@@ -55,23 +63,36 @@ export function TcgShopTab({ userId, points, onPointsChange }: { userId: string;
     }
   }, [packs, counts, userId]);
 
-  const open = async (pack: Pack) => {
-    setOpening(pack.id);
+  // Opens `times` packs one after another (each is paid for as it's opened); if one fails, the
+  // ones already opened are still shown
+  const open = async (pack: Pack, times = 1) => {
+    setOpening({ id: pack.id, times });
+    const opened: PulledCard[][] = [];
+    const godPacks: boolean[] = [];
     try {
-      const result = await openTcgPack(pack, userId);
-      onPointsChange(result.points);
-      setPulled({ pack, cards: result.pulled });
-      setCounts((current) => {
-        const next = new Map(current);
-        for (const pull of result.pulled) next.set(pull.card.id, (next.get(pull.card.id) ?? 0) + 1);
-        return next;
-      });
+      for (let i = 0; i < times; i++) {
+        const result = await openTcgPack(pack, userId);
+        onPointsChange(result.points);
+        opened.push(result.pulled);
+        godPacks.push(result.godPack);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : (error as { message?: string })?.message;
-      toast({ title: "Couldn't open the pack", description: message || "Try again.", variant: "destructive" });
+      toast({
+        title: opened.length ? `Opened ${opened.length} of ${times} packs` : "Couldn't open the pack",
+        description: message || "Try again.",
+        variant: "destructive",
+      });
     } finally {
       setOpening(null);
     }
+    if (opened.length === 0) return;
+    setPulled({ pack, packs: opened, godPacks });
+    setCounts((current) => {
+      const next = new Map(current);
+      for (const pull of opened.flat()) next.set(pull.card.id, (next.get(pull.card.id) ?? 0) + 1);
+      return next;
+    });
   };
 
   if (!packs) {
@@ -86,6 +107,7 @@ export function TcgShopTab({ userId, points, onPointsChange }: { userId: string;
       {packs.map((pack) => {
         const collected = pack.cards.filter((card) => counts.has(card.id)).length;
         const affordable = points >= pack.cost;
+        const affordableBulk = points >= pack.cost * BULK_PACKS;
         return (
           <Card key={pack.id} className="border-border/50">
             <CardContent className="flex flex-col items-center gap-5 p-4 sm:flex-row sm:items-start">
@@ -110,13 +132,29 @@ export function TcgShopTab({ userId, points, onPointsChange }: { userId: string;
                     disabled={!!opening || !affordable}
                     title={affordable ? undefined : `You need ${pack.cost} pts`}
                   >
-                    {opening === pack.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Coins className="h-4 w-4" />}
+                    {opening?.id === pack.id && opening.times === 1 ? <Loader2 className="h-4 w-4 animate-spin" /> : <Coins className="h-4 w-4" />}
                     Open for {pack.cost} pts
                   </Button>
-                  <Button variant="outline" className="gap-1.5" onClick={() => navigate("/profile?view=binder")}>
+                  <Button
+                    variant="secondary"
+                    className="gap-1.5"
+                    onClick={() => open(pack, BULK_PACKS)}
+                    disabled={!!opening || !affordableBulk}
+                    title={affordableBulk ? undefined : `You need ${pack.cost * BULK_PACKS} pts`}
+                  >
+                    {opening?.id === pack.id && opening.times > 1 ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
+                    Open {BULK_PACKS} for {pack.cost * BULK_PACKS} pts
+                  </Button>
+                  <Button variant="outline" className="gap-1.5" onClick={() => navigate("/scoutcg?tab=binder")}>
                     <BookOpen className="h-4 w-4" />
                     Card binder
                   </Button>
+                  {devMode && (
+                    <Button variant="outline" className="gap-1.5" onClick={() => setViewing(pack)}>
+                      <Eye className="h-4 w-4" />
+                      All cards
+                    </Button>
+                  )}
                 </div>
                 {devMode && <p className="text-xs text-muted-foreground">Dev mode: cards go to the sandbox's binder, not your account.</p>}
               </div>
@@ -124,6 +162,39 @@ export function TcgShopTab({ userId, points, onPointsChange }: { userId: string;
           </Card>
         );
       })}
+
+      {devMode && (
+        <Dialog open={!!viewing} onOpenChange={(isOpen) => !isOpen && setViewing(null)}>
+          <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto sm:max-w-5xl">
+            <DialogTitle>
+              {viewing?.name} · all {viewing?.cards.length} cards
+            </DialogTitle>
+            <p className="-mt-2 text-xs text-muted-foreground">Dev mode only. Counts are how many the sandbox has.</p>
+            {viewing &&
+              [...TCG_RARITIES].reverse().map((rarity) => {
+                const cards = viewing.cards.filter((card) => card.rarity === rarity).sort((a, b) => a.number - b.number);
+                if (cards.length === 0) return null;
+                return (
+                  <section key={rarity} className="space-y-2">
+                    <h4 className="text-sm font-semibold">
+                      {TCG_RARITY_LABEL[rarity]} <span className="font-normal text-muted-foreground">({cards.length})</span>
+                    </h4>
+                    <div className="flex flex-wrap justify-center gap-3 sm:justify-start">
+                      {cards.map((card) => (
+                        <div key={card.id} className="relative">
+                          <TcgCardView card={card} setSize={viewing.cards.length} setCode={setCodeFor(viewing.id)} width={130} />
+                          <span className="absolute -bottom-1.5 -right-1.5 rounded-full bg-primary px-2 py-0.5 text-xs font-bold tabular-nums text-primary-foreground shadow-md ring-2 ring-background">
+                            x{counts.get(card.id) ?? 0}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+          </DialogContent>
+        </Dialog>
+      )}
 
       {pulled && (
         <PackOpening
@@ -133,7 +204,8 @@ export function TcgShopTab({ userId, points, onPointsChange }: { userId: string;
           art={PACK_ART[pulled.pack.id]}
           setSize={pulled.pack.cards.length}
           setCode={setCodeFor(pulled.pack.id)}
-          pulled={pulled.cards}
+          pulled={pulled.packs}
+          godPacks={pulled.godPacks}
           onClose={() => setPulled(null)}
         />
       )}

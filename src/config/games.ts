@@ -58,6 +58,16 @@ export const GAMES: GameDefinition[] = [
     thumbnailUrl: "/game-thumbnails/frcdle.svg",
     thumbnailFit: "contain",
   },
+  {
+    id: "scoutcg",
+    name: "ScouTCG",
+    description: "Battle another player with the ScouTCG cards you've collected.",
+    cost: 0,
+    iframeUrl: "",
+    thumbnailUrl: "/game-thumbnails/scoutcg.svg",
+    thumbnailFit: "contain",
+    route: "/scoutcg",
+  },
 ];
 
 // Ensure no duplicate IDs at module load time (dev guard)

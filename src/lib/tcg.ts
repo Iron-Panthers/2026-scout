@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { getDevTcgBinder, isDevModeActive, openDevTcgPack } from "@/lib/devMode";
+import { devGodPackOwed, getDevTcgBinder, isDevModeActive, openDevTcgPack, spendDevGodPack } from "@/lib/devMode";
 
 /** Card rarities, most common first. */
 export const TCG_RARITIES = ["common", "uncommon", "rare", "double_rare", "ultra_rare"] as const;
@@ -28,12 +28,16 @@ export interface TcgPack {
   cards_per_pack: number;
 }
 
-/** One team's card in a pack's set. */
+/**
+ * A card in a pack's set: a team's, a team member's ("member": team_name is the member's name
+ * and team_number is their team), or a tool ("tool": team_name is the tool's name).
+ */
 export interface TcgCard {
   id: string;
   pack_id: string;
   /** Its number in the set ("12/34"). */
   number: number;
+  card_kind?: "team" | "member" | "tool";
   team_number: number;
   team_name: string;
   location: string | null;
@@ -41,6 +45,15 @@ export interface TcgCard {
   /** "logo": image_url is the team's logo (stored with the card), drawn small and centered. */
   image_kind?: "photo" | "logo";
   rarity: TcgRarity;
+  /** A robot's points per turn in ScouTCG (0–10; null when it has none yet). */
+  scoring_power?: number | null;
+  /** The card's ability in ScouTCG matches (the match engine works out what it does on the server). */
+  ability_name?: string | null;
+  /** What the ability does, for the engine; the board reads a tool's to show cheaper abilities. */
+  ability?: { effect?: string; amount?: number } | null;
+  ability_text?: string | null;
+  /** Batteries a robot's ability needs each round it's used (0: free, always on). */
+  battery_cost?: number | null;
 }
 
 /** A card pulled from a pack, in pull order. */
@@ -101,13 +114,17 @@ export async function getBinder(userId: string, sandbox = false): Promise<Map<st
   return new Map(((data ?? []) as Array<{ card_id: string; count: number }>).map((row) => [row.card_id, row.count]));
 }
 
+/** A pack's (hidden) odds: each rarity's share per card, and its chance of being a god pack. */
+type PackOdds = Partial<Record<TcgRarity, number>> & { god_pack?: number; god_pack_odds?: Partial<Record<TcgRarity, number>> };
+
 /** A random card from the set, by the pack's odds (as open_tcg_pack rolls on the server). */
-function rollCard(pack: TcgPack & { cards: TcgCard[] }, odds: Partial<Record<TcgRarity, number>>): TcgCard {
+function rollCard(pack: TcgPack & { cards: TcgCard[] }, odds: Partial<Record<TcgRarity, number>>, godPack = false): TcgCard {
   const roll = Math.random();
   let upTo = 0;
-  const rarity = TCG_RARITIES.find((tier) => roll < (upTo += odds[tier] ?? 0)) ?? "common";
+  const rarity = TCG_RARITIES.find((tier) => roll < (upTo += odds[tier] ?? 0)) ?? (godPack ? "double_rare" : "common");
   const pool = pack.cards.filter((card) => card.rarity === rarity);
-  const from = pool.length > 0 ? pool : pack.cards;
+  const fallback = godPack ? pack.cards.filter((card) => card.rarity === "double_rare" || card.rarity === "ultra_rare") : pack.cards;
+  const from = pool.length > 0 ? pool : fallback.length > 0 ? fallback : pack.cards;
   return from[Math.floor(Math.random() * from.length)];
 }
 
@@ -118,24 +135,32 @@ function rollCard(pack: TcgPack & { cards: TcgCard[] }, odds: Partial<Record<Tcg
 export async function openTcgPack(
   pack: TcgPack & { cards: TcgCard[] },
   userId: string
-): Promise<{ points: number; pulled: PulledCard[] }> {
+): Promise<{ points: number; pulled: PulledCard[]; godPack: boolean }> {
   if (isDevModeActive()) {
     if (pack.cards.length === 0) throw new Error("That pack has no cards yet");
     // Odds are hidden from players; dev mode (developers only) gets them to roll the sandbox's pack
     const { data: odds, error: oddsError } = await supabase.rpc("get_tcg_pack_odds", { p_pack_id: pack.id });
     if (oddsError) throw oddsError;
-    const cards = Array.from({ length: pack.cards_per_pack }, () => rollCard(pack, (odds ?? {}) as Partial<Record<TcgRarity, number>>));
+    const packOdds = (odds ?? {}) as PackOdds;
+    // A god pack (only Epic and Legendary cards) rolls its cards from its own odds; one the
+    // sandbox is owed comes first, and is used up once the pack is paid for
+    const owed = !!packOdds.god_pack_odds && devGodPackOwed(userId);
+    const godPack = owed || (!!packOdds.god_pack_odds && Math.random() < (packOdds.god_pack ?? 0));
+    const cardOdds = godPack ? packOdds.god_pack_odds! : packOdds;
+    const cards = Array.from({ length: pack.cards_per_pack }, () => rollCard(pack, cardOdds, godPack));
     const result = openDevTcgPack(userId, pack.cost, cards.map((card) => card.id));
     if ("error" in result) throw new Error(result.error);
-    return { points: result.points, pulled: cards.map((card, i) => ({ card, isNew: result.isNew[i] })) };
+    if (owed) spendDevGodPack(userId);
+    return { points: result.points, pulled: cards.map((card, i) => ({ card, isNew: result.isNew[i] })), godPack };
   }
 
   const { data, error } = await supabase.rpc("open_tcg_pack", { p_pack_id: pack.id });
   if (error) throw error;
-  const result = data as { points: number; cards: Array<{ card_id: string; is_new: boolean }> };
+  const result = data as { points: number; cards: Array<{ card_id: string; is_new: boolean }>; god_pack?: boolean };
   const byId = new Map(pack.cards.map((card) => [card.id, card]));
   return {
     points: result.points,
+    godPack: !!result.god_pack,
     pulled: result.cards
       .map((pull) => ({ card: byId.get(pull.card_id), isNew: pull.is_new }))
       .filter((pull): pull is PulledCard => !!pull.card),

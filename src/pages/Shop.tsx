@@ -46,7 +46,6 @@ import CosmeticAvatar from "@/components/CosmeticAvatar";
 import { ThemeBackgroundToggle } from "@/components/ThemeBackgroundToggle";
 import { useSettings } from "@/contexts/SettingsContext";
 import { GameCard } from "@/components/GameCard";
-import { GamePlayer } from "@/components/GamePlayer";
 import { CrateOpeningAnimation, CrateVisual } from "@/components/CrateOpeningAnimation";
 import { TcgShopTab } from "@/components/tcg/TcgShopTab";
 import { useToast } from "@/hooks/use-toast";
@@ -178,7 +177,6 @@ export default function Shop({
   const [buying, setBuying] = useState(false);
   const [buyGameTarget, setBuyGameTarget] = useState<GameDefinition | null>(null);
   const [buyingGame, setBuyingGame] = useState(false);
-  const [playingGame, setPlayingGame] = useState<GameDefinition | null>(null);
   const [crateOpen, setCrateOpen] = useState(false);
   const [crateTierIndex, setCrateTierIndex] = useState(0);
 
@@ -460,7 +458,9 @@ export default function Shop({
                         isUnlocked={isUnlocked}
                         userPoints={points}
                         onBuy={() => setBuyGameTarget(game)}
-                        onPlay={() => setPlayingGame(game)}
+                        // Games are played from the profile's Games tab, not the Shop
+                        onPlay={() => navigate("/profile?view=games")}
+                        playElsewhereLabel="Play in your profile"
                         playUnlockAnimation={justUnlockedGameId === game.id}
                       />
                     );
@@ -631,16 +631,6 @@ export default function Shop({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* Game player overlay */}
-      {playingGame && (
-        <GamePlayer
-          game={playingGame}
-          onClose={() => setPlayingGame(null)}
-          // Bought FRCdle spins come out of the balance shown here
-          onPointsChange={(newPoints) => setGameProfile((prev) => (prev ? { ...prev, points: newPoints } : prev))}
-        />
-      )}
 
       {/* Crate opening animation */}
       <CrateOpeningAnimation

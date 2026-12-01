@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, BookOpen, Calendar, Camera, Mail, Map as MapIcon, MessageCircle, Pencil, Save, ShoppingBag, Sparkles, Trash2, Trophy, X } from "lucide-react";
+import { ArrowLeft, Calendar, Gamepad2, Camera, Mail, Map as MapIcon, MessageCircle, Pencil, Save, ShoppingBag, Sparkles, Trash2, Trophy, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -23,7 +23,8 @@ import { ThemeBackgroundToggle } from "@/components/ThemeBackgroundToggle";
 import { SEASONAL_ITEM_COLOR, seasonalEventName } from "@/config/seasonalEvents";
 import CosmeticAvatar from "@/components/CosmeticAvatar";
 import { DeleteUserDialog } from "@/components/DeleteUserDialog";
-import { CardBinder } from "@/components/tcg/CardBinder";
+import { ProfileGames } from "@/components/ProfileGames";
+import { profileBackTarget } from "@/lib/profileBack";
 import { useToast } from "@/hooks/use-toast";
 import { useRandomSubtitle } from "@/hooks/useRandomSubtitle";
 import { AVATAR_SUBTITLES } from "@/config/headerSubtitles";
@@ -55,10 +56,10 @@ export default function AvatarPage({
   const [gameProfile, setGameProfile] = useState<PublicCosmetics | null>(null);
   const [loading, setLoading] = useState(true);
   // What the panel beside the profile shows (chosen with the buttons under it), and which cosmetics
-  // ?view=binder (from the Shop's TCG tab) opens on the card binder
+  // ?view=games (from the Shop's Games tab) opens on Games
   const [searchParams] = useSearchParams();
-  const [view, setView] = useState<"cosmetics" | "map" | "achievements" | "binder">(() =>
-    searchParams.get("view") === "binder" ? "binder" : "cosmetics"
+  const [view, setView] = useState<"cosmetics" | "map" | "achievements" | "games">(() =>
+    searchParams.get("view") === "games" ? "games" : "cosmetics"
   );
   const [category, setCategory] = useState<"hats" | "decorations" | "themes">("hats");
   const [uploading, setUploading] = useState(false);
@@ -351,7 +352,14 @@ export default function AvatarPage({
       <div className="max-w-xl mx-auto md:max-w-none px-4 py-5 space-y-5">
         {!embedded && (
           <div className="flex items-center gap-3 ml-5">
-            <Button variant="ghost" size="sm" className="gap-2 px-2" onClick={() => navigate(-1)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-2 px-2"
+              // Your own profile goes back to the page you came from (never a game you visited from
+              // its Games tab); someone else's goes back a page
+              onClick={() => (routeUserId ? navigate(-1) : navigate(profileBackTarget()))}
+            >
               <ArrowLeft className="h-4 w-4" />
               Back
             </Button>
@@ -520,7 +528,7 @@ export default function AvatarPage({
                     { key: "cosmetics", label: "Cosmetics", icon: Sparkles },
                     { key: "map", label: "Map", icon: MapIcon },
                     { key: "achievements", label: "Achievements", icon: Trophy },
-                    { key: "binder", label: "Card Binder", icon: BookOpen },
+                    { key: "games", label: "Games", icon: Gamepad2 },
                   ] as const).map(({ key, label, icon: Icon }) => (
                     <Button
                       key={key}
@@ -594,8 +602,8 @@ export default function AvatarPage({
               </Card>
             ) : view === "achievements" ? (
               <AchievementsGrid achievements={achievements} />
-            ) : view === "binder" ? (
-              viewedId ? <CardBinder userId={viewedId} isOwn={isOwn} /> : null
+            ) : view === "games" ? (
+              viewedId ? <ProfileGames userId={viewedId} isOwn={isOwn} onVisitShop={onVisitShop} /> : null
             ) : loading ? (
               <p className="text-muted-foreground text-center">Loading...</p>
             ) : category === "hats" ? (

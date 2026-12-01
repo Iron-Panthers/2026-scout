@@ -1,5 +1,6 @@
 import ScoutingReview from "./pages/ScoutingReview";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { ProfileBackTracker } from "@/lib/profileBack";
 import { AuthProvider } from "./contexts/AuthContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -23,6 +24,7 @@ import Betting from "./pages/Betting";
 import MatchBetting from "./pages/MatchBetting";
 import Shop from "./pages/Shop";
 import AvatarPage from "./pages/Avatar";
+import ScouTCG from "./pages/ScouTCG";
 import { Toaster } from "./components/ui/toaster";
 import AchievementToaster from "./components/AchievementToaster";
 import SeasonalEventAwards from "./components/SeasonalEventAwards";
@@ -43,6 +45,8 @@ function App() {
         <DevModeProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL}>
           <DevModeBanner />
+          {/* Remembers where your profile's Back button should go */}
+          <ProfileBackTracker />
           {/* Floating messages button, unread badge and in-app message notifications */}
           <MessagesProvider>
           <Routes>
@@ -191,6 +195,15 @@ function App() {
               element={
                 <ProtectedRoute>
                   <Shop />
+                </ProtectedRoute>
+              }
+            />
+            {/* ScouTCG: the card game (played from the profile's Games tab) */}
+            <Route
+              path="/scoutcg"
+              element={
+                <ProtectedRoute>
+                  <ScouTCG />
                 </ProtectedRoute>
               }
             />

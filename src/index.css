@@ -992,3 +992,108 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .tcg-pop { animation: none; }
 }
+
+/* ScouTCG: the battery die tumbling (see TcgBoard.tsx) */
+.tcg-die-rolling {
+  animation: tcg-die-roll 300ms linear infinite;
+}
+@keyframes tcg-die-roll {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-6px, -10px) rotate(-90deg); }
+  50% { transform: translate(5px, 2px) rotate(-180deg); }
+  75% { transform: translate(-3px, -6px) rotate(-270deg); }
+  100% { transform: translate(0, 0) rotate(-360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-die-rolling { animation: none; }
+}
+
+/* ScouTCG: a card flipping over in the round reveal (see TcgReveal.tsx) */
+.tcg-flip {
+  perspective: 1000px;
+}
+.tcg-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 600ms cubic-bezier(0.4, 0.2, 0.2, 1);
+}
+.tcg-flipped {
+  transform: rotateY(180deg);
+}
+.tcg-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.tcg-face-front {
+  transform: rotateY(180deg);
+}
+/* The points a robot adds, rising off it */
+.tcg-float-up {
+  animation: tcg-float-up 700ms ease-out both;
+}
+@keyframes tcg-float-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-flip-inner { transition: none; }
+  .tcg-float-up { animation: none; }
+}
+
+/* ScouTCG pack opening (see PackOpening.tsx): a pack appearing, bobbing while it waits to be
+   cut, and the light running along where to cut */
+.tcg-pack-idle {
+  animation: tcg-pack-idle 2.4s ease-in-out infinite;
+}
+@keyframes tcg-pack-idle {
+  0%, 100% { transform: translateY(0) rotate(-0.6deg); }
+  50% { transform: translateY(-6px) rotate(0.6deg); }
+}
+.tcg-pack-in {
+  animation: tcg-pack-in 450ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+@keyframes tcg-pack-in {
+  from { opacity: 0; transform: translateY(40px) scale(0.85); }
+  to { opacity: 1; transform: none; }
+}
+.tcg-cut-hint {
+  animation: tcg-cut-hint 1.6s ease-in-out infinite;
+}
+@keyframes tcg-cut-hint {
+  0% { left: 0%; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-pack-idle, .tcg-pack-in { animation: none; }
+}
+
+/* ScouTCG god packs (see PackOpening.tsx): once one is cut open, a flash, then light rays
+   turning behind its cards */
+.tcg-god-rays {
+  background:
+    repeating-conic-gradient(from 0deg, rgba(253, 224, 71, 0.22) 0deg 7deg, transparent 7deg 18deg);
+  animation: tcg-god-rays 24s linear infinite;
+  transform: translate(-50%, -50%);
+}
+@keyframes tcg-god-rays {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+.tcg-god-flash {
+  animation: tcg-god-flash 750ms ease-out both;
+}
+@keyframes tcg-god-flash {
+  0% { opacity: 0; }
+  15% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-god-rays, .tcg-god-flash { animation: none; }
+  .tcg-god-flash { opacity: 0; }
+}

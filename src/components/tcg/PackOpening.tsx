@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { FastForward, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { TCG_RARITIES, TCG_RARITY_LABEL, type PulledCard, type TcgCard as Card } from "@/lib/tcg";
+import { TCG_RARITIES, type PulledCard, type TcgCard as Card } from "@/lib/tcg";
 import { TcgCard } from "./TcgCard";
 
 /**
@@ -39,11 +39,19 @@ export function TcgPackArt({ name, cardsPerPack, cover, art, width = 150 }: { na
   );
 }
 
-/** How long a card takes to fly off the screen (ms). */
-const FLY_MS = 450;
-/** The pack's top strip peeling off left to right, then the pack sliding down off the screen (ms). */
-const PEEL_MS = 900;
-const SLIDE_MS = 650;
+
+/** How long a card takes to slide off to the side (ms). */
+const FLY_MS = 380;
+/** Tearing the top strip off (all of it, from a tap), then the pack dropping away (ms). */
+const PEEL_MS = 750;
+const SLIDE_MS = 600;
+/** Holding fast-forward runs everything this much quicker, stepping on by itself this often (ms). */
+const FAST = 0.35;
+const FAST_STEP_MS = 140;
+/** How far a card has to be dragged to swipe it away (px). */
+const SWIPE_PX = 60;
+/** A cut let go past this far along finishes by itself; a shorter one springs back. */
+const CUT_FINISH = 0.55;
 
 /** Where the tear runs: a straight line this far down the pack (%). */
 const TEAR_Y = 7;
@@ -58,8 +66,18 @@ const PEEL_BEND = 110;
 const PEEL_PIECES = 10;
 
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 const rarityIndex = (card: Card) => TCG_RARITIES.indexOf(card.rarity);
+
+/** The glow behind a rare card as it comes up. */
+const RARE_GLOW: Partial<Record<Card["rarity"], string>> = {
+  rare: "rgba(56, 189, 248, 0.55)",
+  double_rare: "rgba(192, 132, 252, 0.65)",
+  ultra_rare: "rgba(251, 191, 36, 0.75)",
+};
+
+type Stage = "pack" | "tearing" | "sliding" | "reveal" | "result" | "summary";
 
 interface PackOpeningProps {
   packName: string;
@@ -68,68 +86,186 @@ interface PackOpeningProps {
   art?: string;
   setSize: number;
   setCode: string;
-  pulled: PulledCard[];
+  /** What each pack held, one list per pack opened (several are opened one after another). */
+  pulled: PulledCard[][];
+  /** Which of the packs were god packs (only Epic and Legendary cards): they open with their own animation. */
+  godPacks?: boolean[];
   onClose: () => void;
 }
 
 /**
- * Opening a pack: tap it to tear the top off and slide it away, uncovering the cards face up.
- * Each tap flies the top card off the screen to show the next (rarest last, as in a real
- * pack), then they're all shown together.
+ * Opening packs: swipe across the top of a pack to cut it open (or tap it), and it drops away
+ * to uncover its cards. Swipe each card off to the side to see the next (rarest last, as in a
+ * real pack), then the pack's cards are shown together. Opening several, the packs appear one
+ * at a time: tap on from one pack's cards and the next appears to be cut; after the last, every card pulled
+ * is shown in a grid, rarest first. Holding the fast-forward button (bottom right) plays it
+ * all quicker by itself.
+ *
+ * A god pack looks like any other until it's cut open: then there's a flash, and golden light
+ * rays turn behind its cards.
  */
-export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCode, pulled, onClose }: PackOpeningProps) {
+export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCode, pulled, godPacks, onClose }: PackOpeningProps) {
   // Stable sort keeps the pull order within a rarity
-  const [cards] = useState(() => [...pulled].sort((a, b) => rarityIndex(a.card) - rarityIndex(b.card)));
-  const [stage, setStage] = useState<"pack" | "tearing" | "sliding" | "reveal" | "summary">("pack");
+  const [packs] = useState(() => pulled.map((pack) => [...pack].sort((a, b) => rarityIndex(a.card) - rarityIndex(b.card))));
+  const multi = packs.length > 1;
+  const [packIndex, setPackIndex] = useState(0);
+  const cards = packs[packIndex] ?? [];
+  const god = !!godPacks?.[packIndex];
+  const [stage, setStage] = useState<Stage>("pack");
   const [index, setIndex] = useState(0);
-  // The top card flying up off the screen, uncovering the next one
-  const [leaving, setLeaving] = useState(false);
-  // Each card tilts its own small, random way as it flies off (4°–12°, either direction)
-  const [tilt, setTilt] = useState(0);
-  // How far along the top the tear has got (0–1)
+
+  // The cut: how far along the top the tear has got (0–1), and the finger doing it
   const [peel, setPeel] = useState(0);
+  const cut = useRef<{ x: number; moved: boolean } | null>(null);
+  const [cutting, setCutting] = useState(false);
+  // The top card: being dragged sideways, then sliding off one way or the other
+  const [dragX, setDragX] = useState(0);
+  const swipe = useRef<{ x: number; moved: boolean } | null>(null);
+  const [swiping, setSwiping] = useState(false);
+  const [leaving, setLeaving] = useState<0 | 1 | -1>(0);
+  // Fast-forward, while it's held
+  const [fast, setFast] = useState(false);
+  const fastRef = useRef(false);
+
+  const timers = useRef<number[]>([]);
   const peelFrame = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (peelFrame.current !== null) cancelAnimationFrame(peelFrame.current);
-  }, []);
+  useEffect(
+    () => () => {
+      timers.current.forEach((t) => window.clearTimeout(t));
+      if (peelFrame.current !== null) cancelAnimationFrame(peelFrame.current);
+    },
+    []
+  );
+  const speed = () => (fastRef.current ? FAST : 1);
+  const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms * speed()));
+
   const current = cards[index];
   const hasNext = index + 1 < cards.length;
 
-  // Peels the strip off a frame at a time, then slides the pack away
-  const openPack = () => {
-    setStage("tearing");
+  const cardWidth = Math.floor(Math.min(270, window.innerWidth - 64, (window.innerHeight - 190) / 1.75));
+  // A little wider than the cards, so the pack covers them until it drops away
+  const packWidth = Math.round(cardWidth * 1.06);
+  const packShown = stage === "pack" || stage === "tearing" || stage === "sliding";
+  const peelAt = `${(peel * 100).toFixed(2)}%`;
+  const sp = fast ? FAST : 1;
+
+  // Runs the tear from one point to another a frame at a time
+  const animatePeel = (from: number, to: number, ms: number, done: () => void) => {
+    if (peelFrame.current !== null) cancelAnimationFrame(peelFrame.current);
     const start = performance.now();
+    const duration = Math.max(60, ms * speed());
     const frame = (now: number) => {
-      const t = Math.min(1, (now - start) / PEEL_MS);
-      setPeel(easeInOut(t));
+      const t = Math.min(1, (now - start) / duration);
+      setPeel(from + (to - from) * (from === 0 ? easeInOut(t) : easeOut(t)));
       if (t < 1) {
         peelFrame.current = requestAnimationFrame(frame);
         return;
       }
       peelFrame.current = null;
-      setStage("sliding");
-      window.setTimeout(() => setStage("reveal"), SLIDE_MS);
+      done();
     };
     peelFrame.current = requestAnimationFrame(frame);
   };
 
-  const advance = () => {
+  // Tears the rest of the strip off, then drops the pack away to uncover the cards
+  const finishCut = (from: number) => {
+    setStage("tearing");
+    animatePeel(from, 1, from === 0 ? PEEL_MS : Math.max(150, PEEL_MS * (1 - from)), () => {
+      setStage("sliding");
+      later(() => setStage("reveal"), SLIDE_MS);
+    });
+  };
+
+  // The top card slides off to one side, uncovering the next (or the pack's cards all together)
+  const flyCard = (direction: 1 | -1) => {
     if (leaving) return;
-    setTilt((4 + Math.random() * 8) * (Math.random() < 0.5 ? -1 : 1));
-    setLeaving(true);
-    window.setTimeout(() => {
-      // The next card is already face up underneath
+    setLeaving(direction);
+    later(() => {
+      setDragX(0);
+      setLeaving(0);
       if (hasNext) setIndex(index + 1);
-      else setStage("summary");
-      setLeaving(false);
+      else setStage("result");
     }, FLY_MS);
   };
 
-  const cardWidth = Math.min(280, typeof window === "undefined" ? 280 : window.innerWidth - 64);
-  // A little wider than the cards, so the pack covers them until it slides away
-  const packWidth = Math.round(cardWidth * 1.06);
-  const packShown = stage === "pack" || stage === "tearing" || stage === "sliding";
-  const peelAt = `${(peel * 100).toFixed(2)}%`;
+  // The next pack appears, to be cut
+  const nextPack = () => {
+    setPackIndex(packIndex + 1);
+    setIndex(0);
+    setPeel(0);
+    setStage("pack");
+  };
+
+  // On from a pack's cards: the next pack, or (after the last) every card pulled
+  const continueOn = () => {
+    if (packIndex + 1 < packs.length) nextPack();
+    else setStage("summary");
+  };
+
+  // One finger (or mouse) on the pack or the card: cutting the pack, or swiping the card
+  const pointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (stage === "pack") {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      cut.current = { x: e.clientX, moved: false };
+      setCutting(true);
+    } else if (stage === "reveal" && !leaving) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      swipe.current = { x: e.clientX, moved: false };
+      setSwiping(true);
+    }
+  };
+  const pointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (cut.current) {
+      // The tear follows the finger across, whichever way it goes
+      const dx = Math.abs(e.clientX - cut.current.x);
+      if (dx > 6) cut.current.moved = true;
+      const along = Math.min(1, dx / (packWidth * 0.85));
+      setPeel((prev) => Math.max(prev, along));
+      if (along >= 1) {
+        cut.current = null;
+        setCutting(false);
+        finishCut(1);
+      }
+    } else if (swipe.current) {
+      const dx = e.clientX - swipe.current.x;
+      if (Math.abs(dx) > 6) swipe.current.moved = true;
+      setDragX(dx);
+    }
+  };
+  const pointerUp = () => {
+    if (cut.current) {
+      const { moved } = cut.current;
+      cut.current = null;
+      setCutting(false);
+      // A tap cuts it all the way; a cut let go part way finishes, or springs back if it's short
+      if (!moved) finishCut(0);
+      else if (peel >= CUT_FINISH) finishCut(peel);
+      else animatePeel(peel, 0, 220, () => {});
+    } else if (swipe.current) {
+      const { moved } = swipe.current;
+      swipe.current = null;
+      setSwiping(false);
+      // A tap sends it off to the left; a short drag puts it back
+      if (!moved || Math.abs(dragX) >= SWIPE_PX) flyCard(dragX > 0 ? 1 : -1);
+      else setDragX(0);
+    }
+  };
+
+  // Fast-forward: while it's held, each step happens by itself
+  const autoStep = useEffectEvent(() => {
+    if (stage === "pack" && !cutting) finishCut(peel);
+    else if (stage === "reveal" && !leaving && !swiping) flyCard(-1);
+    else if (stage === "result" && multi) continueOn();
+  });
+  useEffect(() => {
+    if (!fast) return;
+    const timer = window.setTimeout(() => autoStep(), stage === "result" ? FAST_STEP_MS * 3 : FAST_STEP_MS);
+    return () => window.clearTimeout(timer);
+  }, [fast, stage, index, packIndex, leaving]);
+  const holdFast = (held: boolean) => {
+    fastRef.current = held;
+    setFast(held);
+  };
 
   /**
    * Piece `k` of the peeled strip (0 at the tear), turned upward about its joint with the
@@ -153,99 +289,153 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
     );
   };
 
+  // The pack's cards together, and every card at the end
+  const resultWidth = Math.floor(Math.min(150, (window.innerWidth - 32 - 24) / Math.min(3, Math.max(1, cards.length))));
+  const columns = Math.max(1, Math.min(5, cardsPerPack));
+  const gridWidth = Math.floor(Math.min(130, (Math.min(window.innerWidth, 576) - 32 - (columns - 1) * 8) / columns));
+  // Rarest first, then by card number (stable, so pull order within a card)
+  const allPulls = packs.flat().sort((a, b) => rarityIndex(b.card) - rarityIndex(a.card) || a.card.number - b.card.number);
+  const newCount = allPulls.filter((pull) => pull.isNew).length;
+
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-black/85 p-4 backdrop-blur-sm ${
-        stage === "summary" ? "overflow-y-auto" : "overflow-hidden"
+      className={`fixed inset-0 z-50 flex select-none flex-col items-center gap-5 bg-black/85 p-4 backdrop-blur-sm ${
+        stage === "summary" ? "justify-start overflow-y-auto" : "justify-center overflow-hidden"
       }`}
+      onClick={stage === "result" && multi ? continueOn : undefined}
       role="dialog"
       aria-label={`Opening ${packName}`}
     >
+      {/* A god pack, once it's cut open: golden light rays turning behind its cards */}
+      {god && (stage === "sliding" || stage === "reveal" || stage === "result") && (
+        <div key={`rays-${packIndex}`} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+          <div className="tcg-god-rays absolute left-1/2 top-1/2 h-[220vmax] w-[220vmax]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(251,191,36,0.35)_0%,rgba(251,191,36,0.08)_35%,transparent_65%)]" />
+        </div>
+      )}
+      {/* Cut open: a white flash */}
+      {god && (stage === "sliding" || stage === "reveal") && (
+        <div key={`flash-${packIndex}`} className="tcg-god-flash pointer-events-none absolute inset-0 z-30 bg-white" aria-hidden />
+      )}
 
-      {stage !== "summary" && current && (
+      {multi && stage !== "summary" && (
+        <p className="absolute inset-x-0 top-0 z-20 p-4 text-center text-sm font-semibold tabular-nums text-white/80">
+          Pack {packIndex + 1} / {packs.length}
+        </p>
+      )}
+
+      {/* The pack, then its cards one at a time */}
+      {stage !== "result" && stage !== "summary" && (
         <>
-          <button
-            type="button"
-            onClick={stage === "pack" ? openPack : stage === "reveal" ? advance : undefined}
-            className={`relative ${stage === "pack" ? "transition-transform hover:scale-105 active:scale-95" : ""}`}
-            aria-label={stage === "pack" ? "Open the pack" : "Next card"}
+          <div
+            className="relative touch-none"
+            style={{ width: cardWidth, aspectRatio: "63 / 88" }}
+            onPointerDown={pointerDown}
+            onPointerMove={pointerMove}
+            onPointerUp={pointerUp}
+            onPointerCancel={pointerUp}
           >
-            {/* The next card, face up underneath */}
-            {hasNext && (
-              <div className="absolute inset-0">
-                <TcgCard card={cards[index + 1].card} setSize={setSize} setCode={setCode} width={cardWidth} />
-              </div>
-            )}
-            {/* The top card; keyed by card, so each new one appears in place instead of animating in */}
-            <div
-              key={index}
-              className="relative"
-              style={{
-                transition: `transform ${FLY_MS}ms cubic-bezier(0.5, 0, 0.75, 0)`,
-                transform: leaving ? `translateY(-120vh) rotate(${tilt}deg)` : "none",
-              }}
-            >
-              <TcgCard card={current.card} setSize={setSize} setCode={setCode} width={cardWidth} />
-              {/* First copy: "New" on the card's top right (hidden under the pack until it's open) */}
-              {current.isNew && stage === "reveal" && (
-                <span className="absolute -right-2 -top-2">
-                  <NewPill />
-                </span>
-              )}
-            </div>
-
-            {/* The pack over the cards: its top strip tears off, then it slides down out of the way */}
-            {packShown && (
-              <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+            {/* The cards, face up under the pack */}
+            {stage !== "pack" && current && (
+              <>
+                {hasNext && (
+                  <div className="absolute inset-0">
+                    <TcgCard card={cards[index + 1].card} setSize={setSize} setCode={setCode} width={cardWidth} />
+                  </div>
+                )}
+                {/* The top card; keyed by card, so each new one appears in place instead of animating in */}
                 <div
+                  key={`${packIndex}-${index}`}
+                  className="relative"
                   style={{
-                    clipPath: PACK_BODY,
-                    transition: `transform ${SLIDE_MS}ms cubic-bezier(0.55, 0, 0.8, 0.2)`,
-                    transform: stage === "sliding" ? "translateY(120vh)" : "none",
+                    transition: swiping ? "none" : `transform ${FLY_MS * sp}ms cubic-bezier(0.4, 0, 0.7, 0.4)`,
+                    transform: leaving
+                      ? `translateX(${leaving * 130}vw) rotate(${leaving * 28}deg)`
+                      : `translateX(${dragX}px) rotate(${dragX / 14}deg)`,
                   }}
                 >
-                  <TcgPackArt name={packName} cardsPerPack={cardsPerPack} cover={cover} art={art} width={packWidth} />
+                  {stage === "reveal" && RARE_GLOW[current.card.rarity] && (
+                    <div
+                      className="tcg-pop pointer-events-none absolute -inset-8 -z-10 rounded-[3rem] blur-2xl"
+                      style={{ background: RARE_GLOW[current.card.rarity] }}
+                      aria-hidden
+                    />
+                  )}
+                  <TcgCard card={current.card} setSize={setSize} setCode={setCode} width={cardWidth} />
+                  {/* First copy: "New" on the card's top right (hidden under the pack until it's open) */}
+                  {current.isNew && stage === "reveal" && (
+                    <span className="absolute -right-2 -top-2">
+                      <NewPill />
+                    </span>
+                  )}
                 </div>
-                {/* The strip still attached, right of the tear */}
-                {stage !== "sliding" && (
-                  <div className="absolute inset-0" style={{ clipPath: `polygon(${peelAt} 0, 100% 0, 100% ${TEAR_Y}%, ${peelAt} ${TEAR_Y}%)` }}>
-                    <TcgPackArt name={packName} cardsPerPack={cardsPerPack} cover={cover} art={art} width={packWidth} />
+              </>
+            )}
+
+            {/* The pack over the cards: cut across its top, then it drops out of the way */}
+            {packShown && (
+              <div
+                key={packIndex}
+                className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ${stage === "pack" ? "" : "pointer-events-none"}`}
+              >
+                {/* Keyed by pack, so each one appears in turn */}
+                <div className="tcg-pack-in">
+                  {/* It bobs gently while it waits to be cut */}
+                  <div className={`relative ${stage === "pack" && peel === 0 && !cutting ? "tcg-pack-idle" : ""}`}>
+                    <div
+                      style={{
+                        clipPath: PACK_BODY,
+                        transition: `transform ${SLIDE_MS * sp}ms cubic-bezier(0.55, 0, 0.8, 0.2)`,
+                        transform: stage === "sliding" ? "translateY(120vh)" : "none",
+                      }}
+                    >
+                      <TcgPackArt name={packName} cardsPerPack={cardsPerPack} cover={cover} art={art} width={packWidth} />
+                    </div>
+                    {/* The strip still attached, right of the tear */}
+                    {stage !== "sliding" && (
+                      <div className="absolute inset-0" style={{ clipPath: `polygon(${peelAt} 0, 100% 0, 100% ${TEAR_Y}%, ${peelAt} ${TEAR_Y}%)` }}>
+                        <TcgPackArt name={packName} cardsPerPack={cardsPerPack} cover={cover} art={art} width={packWidth} />
+                      </div>
+                    )}
+                    {/* The part cut so far, bending up and back from where the tear has reached like a
+                        strip pulled by a finger; once it's all torn off it flies away */}
+                    {peel > 0 && (
+                      <div
+                        className="absolute inset-0"
+                        style={{
+                          transformOrigin: `${peelAt} ${TEAR_Y}%`,
+                          transition: stage === "sliding" ? `transform ${450 * sp}ms ease-in, opacity ${450 * sp}ms ease-in` : "none",
+                          transform: stage === "sliding" ? "translate(-5%, -80%) rotate(20deg)" : "none",
+                          opacity: stage === "sliding" ? 0 : 1,
+                        }}
+                      >
+                        {renderPeel(0)}
+                      </div>
+                    )}
+                    {/* Where to cut: a dotted line along the top, with a light running across it */}
+                    {stage === "pack" && peel === 0 && !cutting && (
+                      <div className="pointer-events-none absolute inset-x-[5%]" style={{ top: `${TEAR_Y}%` }} aria-hidden>
+                        <div className="border-t-2 border-dashed border-white/80" />
+                        <span className="tcg-cut-hint absolute -top-[7px] h-3 w-3 -translate-x-1/2 rounded-full bg-white shadow-[0_0_12px_4px_rgba(255,255,255,0.8)]" />
+                      </div>
+                    )}
                   </div>
-                )}
-                {/* The part peeled so far, bending up and back from where the tear has reached
-                    like a strip pulled by a finger; once it's all torn off it flies away */}
-                {peel > 0 && (
-                  <div
-                    className="absolute inset-0"
-                    style={{
-                      transformOrigin: `${peelAt} ${TEAR_Y}%`,
-                      transition: stage === "sliding" ? "transform 450ms ease-in, opacity 450ms ease-in" : "none",
-                      transform: stage === "sliding" ? "translate(-5%, -80%) rotate(20deg)" : "none",
-                      opacity: stage === "sliding" ? 0 : 1,
-                    }}
-                  >
-                    {renderPeel(0)}
-                  </div>
-                )}
+                </div>
               </div>
             )}
-          </button>
-          <div className="flex h-8 items-center gap-2 text-white">
-            {stage === "reveal" && !leaving && <span className="font-semibold">{TCG_RARITY_LABEL[current.card.rarity]}</span>}
           </div>
+          {/* Keeps the pack where it was when text sat under it */}
+          <div className="h-8" aria-hidden />
         </>
       )}
 
-      {stage === "summary" && (
-        <>
-          <p className="flex items-center gap-2 text-lg font-bold text-white">
-            <Sparkles className="h-5 w-5 text-yellow-300" />
-            Your pulls
-          </p>
-          <div className="flex max-w-3xl flex-wrap justify-center gap-3">
+      {/* The pack's cards together */}
+      {stage === "result" && (
+        <div className="relative flex flex-col items-center gap-5">
+          <div className="flex flex-wrap justify-center gap-3">
             {cards.map((pull, i) => (
-              <div key={i} className="relative">
-                <TcgCard card={pull.card} setSize={setSize} setCode={setCode} width={140} />
+              <div key={i} className="tcg-pop relative" style={{ animationDelay: `${i * 90 * sp}ms` }}>
+                <TcgCard card={pull.card} setSize={setSize} setCode={setCode} width={resultWidth} />
                 {pull.isNew && (
                   <span className="absolute -right-2 -top-2">
                     <NewPill />
@@ -254,8 +444,64 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
               </div>
             ))}
           </div>
-          <Button onClick={onClose}>Done</Button>
-        </>
+          {multi ? (
+            <p className="text-sm text-white/70">{packIndex + 1 < packs.length ? "Tap for the next pack" : "Tap to see all your cards"}</p>
+          ) : (
+            <Button onClick={onClose}>Done</Button>
+          )}
+        </div>
+      )}
+
+      {/* Every card pulled, rarest first */}
+      {stage === "summary" && (
+        <div className="flex w-full max-w-xl flex-col items-center gap-4 py-2">
+          <p className="flex items-center gap-2 text-lg font-bold text-white">
+            <Sparkles className="h-5 w-5 text-yellow-300" />
+            Your pulls
+          </p>
+          <p className="-mt-3 text-xs tabular-nums text-white/60">
+            {packs.length} packs · {allPulls.length} cards{newCount > 0 ? ` · ${newCount} new` : ""}
+          </p>
+          <div className="grid w-full justify-items-center gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+            {allPulls.map((pull, i) => (
+              <div key={i} className="tcg-pop relative" style={{ animationDelay: `${Math.min(i, 40) * 25}ms` }}>
+                <TcgCard card={pull.card} setSize={setSize} setCode={setCode} width={gridWidth} />
+                {pull.isNew && (
+                  <span className="absolute -right-1.5 -top-1.5">
+                    <NewPill />
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+          <Button className="sticky bottom-2 mt-2 shadow-lg" onClick={onClose}>
+            Done
+          </Button>
+        </div>
+      )}
+
+      {/* Hold to fast-forward */}
+      {stage !== "summary" && !(stage === "result" && !multi) && (
+        <button
+          type="button"
+          className={`absolute bottom-5 right-5 flex h-14 w-14 touch-none items-center justify-center rounded-full text-white ring-1 ring-white/30 transition-colors ${
+            fast ? "bg-white/35" : "bg-white/15"
+          }`}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            holdFast(true);
+          }}
+          onPointerUp={() => holdFast(false)}
+          onPointerCancel={() => holdFast(false)}
+          onLostPointerCapture={() => holdFast(false)}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+          title="Hold to fast-forward"
+          aria-label="Hold to fast-forward"
+        >
+          <FastForward className={`h-6 w-6 ${fast ? "animate-pulse" : ""}`} fill="currentColor" />
+        </button>
       )}
     </div>
   );

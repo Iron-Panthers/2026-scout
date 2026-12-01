@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ImageOff } from "lucide-react";
+import { Battery, BatteryFull, ImageOff } from "lucide-react";
 import { CURRENT_YEAR, getTeamLogo } from "@/lib/blueAlliance";
 import { TCG_RARITY_LABEL, type TcgCard as Card, type TcgRarity } from "@/lib/tcg";
 
@@ -42,22 +42,75 @@ interface TcgCardProps {
   /** Card width in px; everything inside scales with it. */
   width?: number;
   className?: string;
+  /** In a match: the ability is switched on this round (highlighted green). */
+  abilityOn?: boolean;
+  /** In a match: tapping the ability switches it on or off. */
+  onAbilityClick?: () => void;
+  /** The ability can't be switched on right now (it's shown but can't be tapped). */
+  abilityDisabled?: boolean;
+  /** In a match: what the ability costs this round, when tools on the robot (Hex Keys) lower it. */
+  batteryCost?: number;
 }
 
 /**
- * A team's trading card, laid out like a Pokémon card: name and team number across the top,
- * a framed photo, an empty area where moves would go, and rarity and set number along the bottom.
+ * A team's (or team member's, or tool's) trading card, laid out like a Pokémon card: name and scoring power across the top,
+ * a framed photo, the card's ability, and rarity and set number along the bottom.
  */
-export function TcgCard({ card, setSize, setCode, width = 220, className = "" }: TcgCardProps) {
+export function TcgCard({ card, setSize, setCode, width = 220, className = "", abilityOn, onAbilityClick, abilityDisabled, batteryCost }: TcgCardProps) {
   const style = RARITY_STYLE[card.rarity];
   const holo = HOLO.includes(card.rarity);
+  const member = card.card_kind === "member";
+  const tool = card.card_kind === "tool";
+  const robot = !member && !tool;
   const [imageFailed, setImageFailed] = useState(false);
   // A logo stored with the card shows at once; otherwise one is looked up only when there's no
   // photo (or it won't load)
   const storedLogo = card.image_kind === "logo" ? card.image_url : null;
   const photo = storedLogo ? null : card.image_url;
-  const fetchedLogo = useTeamLogoFallback(card.team_number, !storedLogo && (!photo || imageFailed));
+  // A member card or tool with no photo stays blank rather than showing a team's logo
+  const fetchedLogo = useTeamLogoFallback(card.team_number, robot && !storedLogo && (!photo || imageFailed));
   const logo = storedLogo ?? fetchedLogo;
+
+  // Batteries the ability needs: printed, or this round's when tools take some off (shown faded)
+  const printedCost = card.battery_cost ?? 0;
+  const cost = batteryCost == null ? printedCost : Math.min(batteryCost, printedCost);
+  const costOff = printedCost - cost;
+  const costLabel = costOff
+    ? `Needs ${cost} ${cost === 1 ? "battery" : "batteries"} this round (${costOff} off from items)`
+    : `Needs ${cost} ${cost === 1 ? "battery" : "batteries"}`;
+
+  // The ability's name and battery icons, and its text
+  const abilityBody = (
+    <>
+      <div className="flex items-start justify-between gap-[0.3em]">
+        <p className="text-[0.62em] font-extrabold leading-tight">
+          <span className="mr-[0.3em] rounded-[0.2em] bg-red-700 px-[0.3em] py-[0.05em] text-[0.8em] uppercase tracking-wide text-white">Ability</span>
+          {card.ability_name}
+        </p>
+        {/* Batteries it needs, one icon each; a free ability shows one empty battery */}
+        {card.battery_cost === 0 && (
+          <span className="flex shrink-0 items-center pt-[0.05em] text-neutral-900" title="Free: needs no batteries" aria-label="Needs no batteries">
+            <Battery style={{ width: "0.75em", height: "0.75em" }} strokeWidth={2.5} aria-hidden />
+          </span>
+        )}
+        {!!card.battery_cost && (
+          <span className="flex shrink-0 items-center gap-[0.05em] pt-[0.05em] text-emerald-700" title={costLabel} aria-label={costLabel}>
+            {Array.from({ length: cost }, (_, i) => (
+              <BatteryFull key={i} style={{ width: "0.75em", height: "0.75em" }} strokeWidth={2.5} aria-hidden />
+            ))}
+            {Array.from({ length: costOff }, (_, i) => (
+              <Battery key={`off-${i}`} className="text-neutral-500 opacity-40" style={{ width: "0.75em", height: "0.75em" }} strokeWidth={2.5} aria-hidden />
+            ))}
+          </span>
+        )}
+      </div>
+      {card.ability_text && <p className="text-[0.5em] leading-snug text-neutral-700">{card.ability_text}</p>}
+    </>
+  );
+  // Green while it's switched on in a match
+  const abilityLook = `flex flex-col gap-[0.15em] rounded-[0.35em] p-[0.25em] text-left transition-colors ${
+    abilityOn ? "bg-emerald-400/80 ring-[0.12em] ring-emerald-600" : ""
+  }`;
 
   return (
     <div
@@ -66,19 +119,24 @@ export function TcgCard({ card, setSize, setCode, width = 220, className = "" }:
       } ${className}`}
       // Standard card proportions (63 × 88 mm); 1em = a twentieth of the width
       style={{ width, aspectRatio: "63 / 88", fontSize: width / 20 }}
-      aria-label={`${card.team_name}, team ${card.team_number}, ${TCG_RARITY_LABEL[card.rarity]}`}
+      aria-label={`${card.team_name}, ${tool ? "item" : `${member ? "member of " : ""}team ${card.team_number}`}, ${TCG_RARITY_LABEL[card.rarity]}${
+        robot && card.scoring_power != null ? `, scoring power ${card.scoring_power}` : ""
+      }`}
     >
       <div className={`relative flex h-full flex-col overflow-hidden rounded-[0.45em] bg-gradient-to-b ${style.panel} px-[0.55em] pt-[0.35em] pb-[0.3em] text-neutral-900`}>
-        {/* Top: stage, name, and the team number where a Pokémon's HP goes */}
+        {/* Top: stage, name, and the robot's scoring power where a Pokémon's HP goes */}
         <div className="flex items-center justify-between gap-[0.3em]">
-          {/* The "TEAM" stage label left of the name, centered on it */}
+          {/* The "TEAM" (or "MEMBER", or "ITEM": a tool card) stage label left of the name, centered on it */}
           <div className="flex min-w-0 items-center gap-[0.3em]">
-            <span className="shrink-0 text-[0.5em] font-bold uppercase leading-none tracking-wide text-neutral-600">Team</span>
+            <span className="shrink-0 text-[0.5em] font-bold uppercase leading-none tracking-wide text-neutral-600">{member ? "Member" : tool ? "Item" : "Team"}</span>
             <span className="truncate text-[0.95em] font-extrabold leading-tight">{card.team_name}</span>
           </div>
-          <span className="shrink-0 whitespace-nowrap font-extrabold leading-tight">
-            <span className="text-[1.05em] text-red-700">{card.team_number}</span>
-          </span>
+          {robot && card.scoring_power != null && (
+            <span className="shrink-0 whitespace-nowrap font-extrabold leading-tight" title="Scoring power">
+              <span className="mr-[0.15em] text-[0.5em] font-bold uppercase tracking-wide text-neutral-600">SP</span>
+              <span className="text-[1.05em]">{card.scoring_power}</span>
+            </span>
+          )}
         </div>
 
         {/* The photo, in a beveled frame */}
@@ -109,11 +167,37 @@ export function TcgCard({ card, setSize, setCode, width = 220, className = "" }:
 
         {/* The strip under the photo (a Pokémon's species line) */}
         <div className="mx-[0.4em] -mt-[0.05em] rounded-b-[0.3em] bg-gradient-to-r from-amber-200 via-yellow-100 to-amber-200 px-[0.4em] py-[0.08em] text-center text-[0.5em] font-semibold italic text-neutral-700 shadow-sm">
-          <span className="block truncate">{card.location ? `Team ${card.team_number} · ${card.location}` : `Team ${card.team_number}`}</span>
+          <span className="block truncate">
+            {/* A tool's strip is blank (a space keeps it the same height) */}
+            {tool
+              ? "\u00a0"
+              : member
+              ? `Member of ${card.location ? `${card.location} · ` : ""}Team ${card.team_number}`
+              : card.location
+                ? `Team ${card.team_number} · ${card.location}`
+                : `Team ${card.team_number}`}
+          </span>
         </div>
 
-        {/* Where moves go (left empty for now) */}
-        <div className="flex-1" />
+        {/* The ability (where a Pokémon's moves go) */}
+        {/* Always left-aligned, even inside a centered button or row */}
+        <div className="flex min-h-0 flex-1 flex-col justify-center gap-[0.15em] overflow-hidden px-[0.2em] py-[0.3em] text-left">
+          {card.ability_name &&
+            (onAbilityClick ? (
+              // In a match: tap the ability to switch it on or off
+              <button
+                type="button"
+                aria-pressed={!!abilityOn}
+                disabled={abilityDisabled && !abilityOn}
+                onClick={onAbilityClick}
+                className={`${abilityLook} ${abilityOn ? "" : "ring-[0.1em] ring-neutral-500/60 enabled:hover:bg-emerald-200/70"} disabled:opacity-60`}
+              >
+                {abilityBody}
+              </button>
+            ) : (
+              <div className={abilityLook}>{abilityBody}</div>
+            ))}
+        </div>
         <div className="h-px bg-neutral-400/60" />
 
         {/* Bottom: rarity on the left, set and number on the right */}
