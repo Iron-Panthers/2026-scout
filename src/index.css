@@ -1000,6 +1000,12 @@ html {
   background-size: 300% 300%;
   animation: tcg-holo-sweep 6s ease-in-out infinite;
 }
+/* Epic cards' border: polished silver, with a sheen sweeping across it */
+.tcg-silver-border {
+  background: linear-gradient(135deg, #cbd5e1, #f8fafc, #94a3b8, #e2e8f0, #64748b, #f1f5f9, #cbd5e1);
+  background-size: 300% 300%;
+  animation: tcg-holo-sweep 6s ease-in-out infinite;
+}
 /* The Legendary symbol's silver stars */
 .tcg-silver-text {
   background: linear-gradient(180deg, #f8fafc, #94a3b8 55%, #e2e8f0);
@@ -1015,7 +1021,7 @@ html {
     linear-gradient(160deg, #1e3a8a, #0f172a 60%, #7f1d1d);
 }
 @media (prefers-reduced-motion: reduce) {
-  .tcg-holo, .tcg-gold-border { animation: none; }
+  .tcg-holo, .tcg-gold-border, .tcg-silver-border { animation: none; }
 }
 /* A "New" pill growing out to its size, with a little overshoot */
 .tcg-pop {

@@ -60,6 +60,8 @@ export function TcgCard({ card, setSize, setCode, width = 220, className = "", a
   const style = RARITY_STYLE[card.rarity];
   const holo = HOLO.includes(card.rarity);
   const member = card.card_kind === "member";
+  // Mentor cards are member cards under another name
+  const memberLabel = card.is_mentor ? "Mentor" : "Member";
   const tool = card.card_kind === "tool";
   const robot = !member && !tool;
   const [imageFailed, setImageFailed] = useState(false);
@@ -115,20 +117,24 @@ export function TcgCard({ card, setSize, setCode, width = 220, className = "", a
   return (
     <div
       className={`relative select-none rounded-[0.9em] p-[0.55em] shadow-lg ${
-        card.rarity === "ultra_rare" ? "tcg-gold-border" : "bg-gradient-to-br from-yellow-300 via-yellow-400 to-amber-400"
+        card.rarity === "ultra_rare"
+          ? "tcg-gold-border"
+          : card.rarity === "double_rare"
+            ? "tcg-silver-border"
+            : "bg-gradient-to-br from-yellow-300 via-yellow-400 to-amber-400"
       } ${className}`}
       // Standard card proportions (63 × 88 mm); 1em = a twentieth of the width
       style={{ width, aspectRatio: "63 / 88", fontSize: width / 20 }}
-      aria-label={`${card.team_name}, ${tool ? "item" : `${member ? "member of " : ""}team ${card.team_number}`}, ${TCG_RARITY_LABEL[card.rarity]}${
+      aria-label={`${card.team_name}, ${tool ? "item" : `${member ? `${memberLabel.toLowerCase()} of ` : ""}team ${card.team_number}`}, ${TCG_RARITY_LABEL[card.rarity]}${
         robot && card.scoring_power != null ? `, scoring power ${card.scoring_power}` : ""
       }`}
     >
       <div className={`relative flex h-full flex-col overflow-hidden rounded-[0.45em] bg-gradient-to-b ${style.panel} px-[0.55em] pt-[0.35em] pb-[0.3em] text-neutral-900`}>
         {/* Top: stage, name, and the robot's scoring power where a Pokémon's HP goes */}
         <div className="flex items-center justify-between gap-[0.3em]">
-          {/* The "TEAM" (or "MEMBER", or "ITEM": a tool card) stage label left of the name, centered on it */}
+          {/* The "TEAM" (or "MEMBER"/"MENTOR", or "ITEM": a tool card) stage label left of the name, centered on it */}
           <div className="flex min-w-0 items-center gap-[0.3em]">
-            <span className="shrink-0 text-[0.5em] font-bold uppercase leading-none tracking-wide text-neutral-600">{member ? "Member" : tool ? "Item" : "Team"}</span>
+            <span className="shrink-0 text-[0.5em] font-bold uppercase leading-none tracking-wide text-neutral-600">{member ? memberLabel : tool ? "Item" : "Team"}</span>
             <span className="truncate text-[0.95em] font-extrabold leading-tight">{card.team_name}</span>
           </div>
           {robot && card.scoring_power != null && (
@@ -172,7 +178,7 @@ export function TcgCard({ card, setSize, setCode, width = 220, className = "", a
             {tool
               ? "\u00a0"
               : member
-              ? `Member of ${card.location ? `${card.location} · ` : ""}Team ${card.team_number}`
+              ? `${card.is_mentor ? "Mentor for" : "Member of"} ${card.location ? `${card.location} · ` : ""}Team ${card.team_number}`
               : card.location
                 ? `Team ${card.team_number} · ${card.location}`
                 : `Team ${card.team_number}`}

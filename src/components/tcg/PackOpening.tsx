@@ -295,7 +295,6 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
   const gridWidth = Math.floor(Math.min(130, (Math.min(window.innerWidth, 576) - 32 - (columns - 1) * 8) / columns));
   // Rarest first, then by card number (stable, so pull order within a card)
   const allPulls = packs.flat().sort((a, b) => rarityIndex(b.card) - rarityIndex(a.card) || a.card.number - b.card.number);
-  const newCount = allPulls.filter((pull) => pull.isNew).length;
 
   return (
     <div
@@ -458,9 +457,6 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
           <p className="flex items-center gap-2 text-lg font-bold text-white">
             <Sparkles className="h-5 w-5 text-yellow-300" />
             Your pulls
-          </p>
-          <p className="-mt-3 text-xs tabular-nums text-white/60">
-            {packs.length} packs · {allPulls.length} cards{newCount > 0 ? ` · ${newCount} new` : ""}
           </p>
           <div className="grid w-full justify-items-center gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
             {allPulls.map((pull, i) => (

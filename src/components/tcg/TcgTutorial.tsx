@@ -146,7 +146,7 @@ export function TcgTutorial({
             <Term>Robot cards</Term> are the team cards. They're the ones that score points.
           </p>
           <p>
-            <Term>Member cards</Term> are people, and <Term>items</Term> are parts and tools (like a Rivet or a Hex Key). You play them onto your robots to help them, and
+            <Term>Member cards</Term> are people (<Term>mentor cards</Term> are member cards too), and <Term>items</Term> are parts and tools (like a Rivet or a Hex Key). You play them onto your robots to help them, and
             each has its own ability.
           </p>
           <CardRow cards={[ex.poofs, member].filter(Boolean) as Card[]} setSizes={setSizes} width={130} />

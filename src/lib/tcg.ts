@@ -38,6 +38,8 @@ export interface TcgCard {
   /** Its number in the set ("12/34"). */
   number: number;
   card_kind?: "team" | "member" | "tool";
+  /** A mentor card: shown as "Mentor", but plays exactly like a member card (card_kind "member"). */
+  is_mentor?: boolean;
   team_number: number;
   team_name: string;
   location: string | null;
