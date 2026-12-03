@@ -37,7 +37,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PicklistCardContent } from "@/components/strategy/PicklistCardContent";
-import { TeamRankings } from "@/components/strategy/TeamRankings";
 import { LiveTeamNoteEditor } from "@/components/strategy/LiveTeamNote";
 import { TagFilter, TeamTagEditor, TeamTags } from "@/components/strategy/TeamTag";
 import { StatFilterButton } from "@/components/strategy/StatFilter";
@@ -45,9 +44,17 @@ import { matchesStatFilter, useTeamStats, type StatFilterValue } from "@/lib/sta
 import { TeamInfoDialog } from "@/components/TeamInfoDialog";
 import { MatchVideoDialog } from "@/components/MatchVideoDialog";
 import { EvidencePicker } from "@/components/strategy/EvidencePicker";
-import { loadEventData, type QualScheduleMatch } from "@/lib/strategyData";
+import {
+  loadEventData,
+  recentRobotProblems,
+  RECENT_MATCH_COUNT,
+  type QualScheduleMatch,
+  type TeamDashboard,
+  type TeamNote,
+} from "@/lib/strategyData";
 import { formatVideoTime } from "@/lib/youtube";
 import { getEventPicklists, getProfileNames } from "@/lib/picklists";
+import { getEventTeamNotes, type UserTeamNote } from "@/lib/picklistNotes";
 import {
   getPendingSuggestions,
   publishLivePicklist,
@@ -73,6 +80,7 @@ import { unlockAchievement } from "@/lib/achievements";
 import { getDevPicklist, isDevEventId } from "@/lib/devMode";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 import type { TBATeamSimple } from "@/lib/blueAlliance";
 import type { Event } from "@/types";
 
@@ -97,6 +105,11 @@ interface SavedLiveState {
   dnpOverrides?: Record<number, boolean>;
   /** The pit scouting tags last added to each team, by team number (see syncPitTags). */
   pitTags?: Record<number, string[]>;
+  /**
+   * The robot problem comments (scouting submission ids) the host marked resolved, by team
+   * number. (Saved before comments could be resolved one at a time: a match number, ignored.)
+   */
+  resolvedProblems?: Record<number, string[] | number>;
 }
 
 type RankLabel = { label: string; tied: boolean };
@@ -209,8 +222,6 @@ function rankLabels(entries: LivePicklistEntry[]): RankLabel[] {
   }
   return labels;
 }
-
-const formatRank = (rank: number) => String(Math.round(rank * 100) / 100);
 
 const isDnpMove = (direction: SuggestionDirection) => direction === "to_dnp" || direction === "from_dnp";
 
@@ -417,6 +428,219 @@ function SuggestionRow({
   );
 }
 
+const formatNoteDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+/**
+ * A small button in a team card's corner that opens a panel beside the card: on hover with a
+ * mouse (staying open while the pointer is over the panel, so it can be scrolled), or on tap.
+ */
+function CardCornerHover({
+  label,
+  buttonClassName,
+  button,
+  children,
+}: {
+  /** What the button opens, for screen readers. */
+  label: string;
+  /** Positions and styles the button. */
+  buttonClassName: string;
+  button: React.ReactNode;
+  /** The panel; given a way to close it (e.g. after an action in it). */
+  children: (close: () => void) => React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const closeTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+
+  // A short delay before closing, so the pointer can cross from the button to the panel
+  const show = (pointerEvent: React.PointerEvent) => {
+    if (pointerEvent.pointerType !== "mouse") return;
+    window.clearTimeout(closeTimer.current);
+    setOpen(true);
+  };
+  const hide = (pointerEvent: React.PointerEvent) => {
+    if (pointerEvent.pointerType !== "mouse") return;
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => setOpen(false), 150);
+  };
+  // React events bubble through the portal to the card: keep clicks and drags off it
+  const stop = (syntheticEvent: React.SyntheticEvent) => syntheticEvent.stopPropagation();
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={buttonClassName}
+          aria-label={label}
+          onPointerEnter={show}
+          onPointerLeave={hide}
+          onPointerDown={stop}
+          onClick={(clickEvent) => {
+            // Opens on tap too; hovering already opened it with a mouse
+            clickEvent.preventDefault();
+            clickEvent.stopPropagation();
+            setOpen(true);
+          }}
+        >
+          {button}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="right"
+        align="start"
+        className="w-72 p-0"
+        onOpenAutoFocus={(focusEvent) => focusEvent.preventDefault()}
+        onCloseAutoFocus={(focusEvent) => focusEvent.preventDefault()}
+        onPointerEnter={show}
+        onPointerLeave={hide}
+        onClick={stop}
+        onPointerDown={stop}
+        onTouchStart={stop}
+        onContextMenu={stop}
+      >
+        {children(() => setOpen(false))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** A corner panel's heading, with how many items it lists. */
+function CornerPanelHeading({ icon, title, count }: { icon: React.ReactNode; title: string; count: number }) {
+  return (
+    <p className="flex items-center gap-2 border-b px-3 py-2 text-sm font-semibold">
+      {icon}
+      {title}
+      <span className="text-xs font-normal text-muted-foreground tabular-nums">({count})</span>
+    </p>
+  );
+}
+
+const CORNER_LIST_CLASS = "max-h-72 space-y-2 overflow-y-auto overscroll-contain p-3";
+
+/** A comment icon in a team card's top right corner, opening everyone's personal notes on the team. */
+function PersonalNotesHover({
+  teamNumber,
+  notes,
+  names,
+  currentUserId,
+}: {
+  teamNumber: number;
+  /** Newest first. */
+  notes: UserTeamNote[];
+  names: Map<string, string>;
+  /** Whose note is marked "(you)". */
+  currentUserId?: string;
+}) {
+  return (
+    <CardCornerHover
+      label={`${notes.length} personal note${notes.length === 1 ? "" : "s"} on team ${teamNumber}`}
+      buttonClassName="absolute top-1.5 right-1.5 rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      button={<MessageSquareText className="h-3.5 w-3.5" />}
+    >
+      {() => (
+        <>
+          <CornerPanelHeading
+            icon={<MessageSquareText className="h-4 w-4 text-muted-foreground" />}
+            title="Personal notes"
+            count={notes.length}
+          />
+          <ul className={CORNER_LIST_CLASS}>
+            {notes.map((note) => (
+              <li key={note.userId} className="rounded-md bg-muted/50 p-2.5">
+                <p className="flex items-baseline justify-between gap-2 text-xs">
+                  <span className="min-w-0 truncate font-semibold">
+                    {names.get(note.userId) ?? "Unknown"}
+                    {note.userId === currentUserId && <span className="font-normal text-muted-foreground"> (you)</span>}
+                  </span>
+                  {note.updatedAt && <span className="shrink-0 text-muted-foreground">{formatNoteDate(note.updatedAt)}</span>}
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-sm wrap-anywhere">{note.notes}</p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </CardCornerHover>
+  );
+}
+
+/**
+ * A red "!" in a team card's bottom right corner, opening the robot problems scouts reported in
+ * its last few matches. The host can mark each one resolved (or all of them at once); once none
+ * are left the "!" goes away, until a scout reports a new one.
+ */
+function RobotProblemsHover({
+  teamNumber,
+  problems,
+  onResolve,
+}: {
+  teamNumber: number;
+  /** The unresolved ones, in match order. */
+  problems: TeamNote[];
+  /** Marks these comments (by id) resolved (the host only). */
+  onResolve?: (ids: string[]) => void;
+}) {
+  return (
+    <CardCornerHover
+      label={`Robot problems for team ${teamNumber} in its last ${RECENT_MATCH_COUNT} matches`}
+      buttonClassName="absolute right-1.5 bottom-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[10px] leading-none font-bold text-white transition-transform hover:scale-110"
+      button="!"
+    >
+      {(close) => (
+        <>
+          <CornerPanelHeading
+            icon={<span className="flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[10px] leading-none font-bold text-white">!</span>}
+            title={`Robot problems, last ${RECENT_MATCH_COUNT} matches`}
+            count={problems.length}
+          />
+          <ul className={CORNER_LIST_CLASS}>
+            {problems.map((note) => (
+              <li key={note.id} className="rounded-md bg-muted/50 p-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <p className="flex min-w-0 items-baseline gap-2">
+                    <span className="font-semibold">Q{note.matchNumber}</span>
+                    {note.scouterName && <span className="min-w-0 truncate text-muted-foreground">{note.scouterName}</span>}
+                  </p>
+                  {onResolve && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="-my-1 -mr-1 h-6 shrink-0 gap-1 px-1.5 text-xs"
+                      title="Mark this comment resolved"
+                      onClick={() => onResolve([note.id])}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      Resolve
+                    </Button>
+                  )}
+                </div>
+                <p className="mt-1 whitespace-pre-wrap text-sm wrap-anywhere">{note.text}</p>
+              </li>
+            ))}
+          </ul>
+          {onResolve && problems.length > 1 && (
+            <div className="border-t p-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="w-full"
+                onClick={() => {
+                  close();
+                  onResolve(problems.map((note) => note.id));
+                }}
+              >
+                <Check className="h-4 w-4" />
+                Resolve all
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </CardCornerHover>
+  );
+}
+
 function LiveTeamCard({
   team,
   entry,
@@ -427,6 +651,9 @@ function LiveTeamCard({
   onClick,
   onContextMenu,
   faded,
+  robotProblems,
+  onResolveProblems,
+  corner,
 }: {
   team: TBATeamSimple;
   entry: LivePicklistEntry;
@@ -440,6 +667,12 @@ function LiveTeamCard({
   onContextMenu?: (teamNumber: number, x: number, y: number) => void;
   /** Left out by the tag filter, so it's nearly see-through. */
   faded?: boolean;
+  /** Unresolved robot problems scouts noted in its last few matches; any put a "!" in the card's corner. */
+  robotProblems?: TeamNote[];
+  /** Marks some of its robot problem comments (by id) resolved (the host only). */
+  onResolveProblems?: (teamNumber: number, ids: string[]) => void;
+  /** Shown in the card's top right corner (the host's personal notes icon). */
+  corner?: React.ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: team.team_number,
@@ -463,7 +696,7 @@ function LiveTeamCard({
             onContextMenu(team.team_number, menuEvent.clientX, menuEvent.clientY);
           })
         }
-        className={`h-full gap-0 py-0 transition-opacity hover:bg-accent/50 ${
+        className={`relative h-full gap-0 py-0 transition-opacity hover:bg-accent/50 ${
           editable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
         } ${rank.tied ? "border-l-4 border-l-amber-500" : ""} ${isDragging ? "opacity-50" : faded ? "opacity-20" : ""}`}
         title={rank.tied ? "Tied with the teams next to it" : undefined}
@@ -473,7 +706,7 @@ function LiveTeamCard({
           className="min-h-20 flex-1 py-3"
           showRank
           rankLabel={rank.label}
-          below={entryTags(entry).length > 0 && <TeamTags tags={entryTags(entry)} dots />}
+          below={entryTags(entry).length > 0 && <TeamTags tags={entryTags(entry)} />}
           detail={
             <>
               {!!suggestionCount && (suggestionPanel ? (
@@ -512,19 +745,17 @@ function LiveTeamCard({
                   {suggestionCount}
                 </span>
               ))}
-              {entry.averageRank != null && (
-                <span
-                  className="shrink-0 text-right text-[10px] leading-tight text-muted-foreground tabular-nums"
-                  title="Average place across the compiled picklists"
-                >
-                  avg
-                  <br />
-                  <span className="text-xs font-semibold text-foreground">{formatRank(entry.averageRank)}</span>
-                </span>
-              )}
             </>
           }
         />
+        {!!robotProblems?.length && (
+          <RobotProblemsHover
+            teamNumber={team.team_number}
+            problems={robotProblems}
+            onResolve={onResolveProblems && ((ids) => onResolveProblems(team.team_number, ids))}
+          />
+        )}
+        {corner}
       </Card>
     </div>
   );
@@ -545,6 +776,9 @@ function LiveGrid({
   menuItems,
   tagFilter,
   statMatches,
+  teamStats,
+  cardCorner,
+  onResolveProblems,
   emptyMessage,
 }: {
   entries: LivePicklistEntry[];
@@ -562,6 +796,12 @@ function LiveGrid({
   tagFilter?: LivePicklistTag[];
   /** Whether a team fits the stat filter; teams that don't are faded. */
   statMatches?: (teamNumber: number) => boolean;
+  /** Every team's scouting, for the "!" on teams that broke in their last few matches. */
+  teamStats?: Map<number, TeamDashboard> | null;
+  /** What goes in a team card's top right corner, if anything (the host's personal notes icon). */
+  cardCorner?: (teamNumber: number) => React.ReactNode;
+  /** Marks some of a team's robot problem comments (by id) resolved (the host only). */
+  onResolveProblems?: (teamNumber: number, ids: string[]) => void;
   emptyMessage?: string;
 }) {
   const [activeTeamNumber, setActiveTeamNumber] = useState<number | null>(null);
@@ -580,6 +820,20 @@ function LiveGrid({
   const visible = useMemo(() => entries.filter((entry) => teamsByNumber.has(entry.teamNumber)), [entries, teamsByNumber]);
   const labels = useMemo(() => rankLabels(visible), [visible]);
   const ids = useMemo(() => visible.map((entry) => entry.teamNumber), [visible]);
+  const robotProblems = useMemo(() => {
+    const problems = new Map<number, TeamNote[]>();
+    teamStats?.forEach((team, teamNumber) => {
+      const recent = recentRobotProblems(team);
+      if (recent.length > 0) problems.set(teamNumber, recent);
+    });
+    return problems;
+  }, [teamStats]);
+  // Leaves out the problems the host has marked resolved
+  const unresolvedProblems = (entry: LivePicklistEntry) => {
+    const problems = robotProblems.get(entry.teamNumber);
+    const resolved = entry.resolvedProblemIds;
+    return resolved?.length ? problems?.filter((note) => !resolved.includes(note.id)) : problems;
+  };
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -623,6 +877,9 @@ function LiveGrid({
                 (!!tagFilter?.length && !tagFilter.every((chosen) => entryTags(entry).some((tag) => sameTag(tag, chosen)))) ||
                 (!!statMatches && !statMatches(entry.teamNumber))
               }
+              robotProblems={unresolvedProblems(entry)}
+              onResolveProblems={onResolveProblems}
+              corner={cardCorner?.(entry.teamNumber)}
             />
           ))}
         </div>
@@ -683,6 +940,8 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
   const [remotePicklists, setRemotePicklists] = useState<SourcePicklist[]>([]);
   const [remoteNames, setRemoteNames] = useState<Map<string, string>>(new Map());
   const [suggestions, setSuggestions] = useState<LivePicklistSuggestion[]>([]);
+  // Everyone's personal notes on each team, for the comment icon on its card
+  const [teamNotes, setTeamNotes] = useState<Map<number, UserTeamNote[]>>(new Map());
   // The evidence clip the host is watching (kept while the player closes, so it doesn't blank)
   const [watchingEvidence, setWatchingEvidence] = useState<SuggestionEvidence | null>(null);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
@@ -718,6 +977,9 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
   }
   const [notes, setNotes] = useState<Record<number, string>>(() => saved?.notes ?? {});
   const [dnpOverrides, setDnpOverrides] = useState<Record<number, boolean>>(() => saved?.dnpOverrides ?? {});
+  const [resolvedProblems, setResolvedProblems] = useState<Record<number, string[]>>(() =>
+    Object.fromEntries(Object.entries(saved?.resolvedProblems ?? {}).filter((pair): pair is [string, string[]] => Array.isArray(pair[1])))
+  );
   // The team whose info popup is open (kept while it closes, so it doesn't blank mid-animation)
   const [infoTeam, setInfoTeam] = useState<number | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -742,7 +1004,8 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
     [isSandbox, userId, remoteNames]
   );
 
-  // Everyone's picklists and the suggestions waiting, refetched whenever one changes.
+  // Everyone's picklists, personal notes and the suggestions waiting, refetched whenever one
+  // changes. (The sandbox's event isn't in the database, so it has none of these.)
   useEffect(() => {
     if (isSandbox) return;
 
@@ -762,10 +1025,20 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
       const pending = await getPendingSuggestions(event.id);
       if (!cancelled) setSuggestions(pending);
     };
+    const loadNotes = async () => {
+      const loaded = await getEventTeamNotes(event.id);
+      if (!cancelled && loaded) setTeamNotes(loaded);
+    };
     void loadPicklists();
     void loadSuggestions();
+    void loadNotes();
     const channel = supabase
       .channel(`live-picklist-${event.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "picklist_team_notes", filter: `event_id=eq.${event.id}` },
+        () => void loadNotes()
+      )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "picklists", filter: `event_id=eq.${event.id}` },
@@ -785,10 +1058,16 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
 
   const peopleIds = useMemo(
     () =>
-      [...new Set([...picklists.map((picklist) => picklist.userId), ...suggestions.map((s) => s.author_id)])]
+      [
+        ...new Set([
+          ...picklists.map((picklist) => picklist.userId),
+          ...suggestions.map((s) => s.author_id),
+          ...[...teamNotes.values()].flatMap((list) => list.map((note) => note.userId)),
+        ]),
+      ]
         .sort()
         .join(","),
-    [picklists, suggestions]
+    [picklists, suggestions, teamNotes]
   );
   useEffect(() => {
     if (isSandbox || !peopleIds) return;
@@ -803,11 +1082,14 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey(event.id), JSON.stringify({ selectedIds, compiledIds, manual, tags, notes, dnpOverrides, pitTags: pitTagged }));
+      localStorage.setItem(
+        storageKey(event.id),
+        JSON.stringify({ selectedIds, compiledIds, manual, tags, notes, dnpOverrides, pitTags: pitTagged, resolvedProblems })
+      );
     } catch {
       /* private window or full storage: the list just won't survive a reload */
     }
-  }, [event.id, selectedIds, compiledIds, manual, tags, notes, dnpOverrides, pitTagged]);
+  }, [event.id, selectedIds, compiledIds, manual, tags, notes, dnpOverrides, pitTagged, resolvedProblems]);
 
   const teamsByNumber = useMemo(() => new Map(teams.map((team) => [team.team_number, team])), [teams]);
   const roster = useMemo(() => teams.map((team) => team.team_number).sort((a, b) => a - b), [teams]);
@@ -859,14 +1141,18 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
       else next[teamNumber] = dnp;
       return next;
     });
-  // Tags ride along on the entries shown and shared, but stay out of `entries` itself so a
-  // hand-arranged list never saves an old copy of them.
+  // Tags (and resolved robot problems) ride along on the entries shown and shared, but stay out
+  // of `entries` itself so a hand-arranged list never saves an old copy of them.
   const visibleEntries = useMemo(
     () =>
       entries
         .filter((entry) => dnpTeams.has(entry.teamNumber) === showDnp)
-        .map((entry) => (tags[entry.teamNumber] ? { ...entry, tags: tags[entry.teamNumber] } : entry)),
-    [entries, dnpTeams, showDnp, tags]
+        .map((entry) => ({
+          ...entry,
+          ...(tags[entry.teamNumber] ? { tags: tags[entry.teamNumber] } : {}),
+          ...(resolvedProblems[entry.teamNumber]?.length ? { resolvedProblemIds: resolvedProblems[entry.teamNumber] } : {}),
+        })),
+    [entries, dnpTeams, showDnp, tags, resolvedProblems]
   );
   const groupOf = (teamNumber: number) =>
     entries.filter((entry) => dnpTeams.has(entry.teamNumber) === dnpTeams.has(teamNumber));
@@ -884,6 +1170,7 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
         dnp: dnpTeams.has(entry.teamNumber),
         ...(tags[entry.teamNumber] ? { tags: tags[entry.teamNumber] } : {}),
         ...(notes[entry.teamNumber] ? { note: notes[entry.teamNumber] } : {}),
+        ...(resolvedProblems[entry.teamNumber]?.length ? { resolvedProblemIds: resolvedProblems[entry.teamNumber] } : {}),
       }));
       const start = !startedRef.current;
       startedRef.current = true;
@@ -892,7 +1179,7 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
       );
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [isSandbox, event.id, userId, entries, dnpTeams, tags, notes, compiledCount]);
+  }, [isSandbox, event.id, userId, entries, dnpTeams, tags, notes, resolvedProblems, compiledCount]);
 
   // Ended from another tab or device: stop sharing (so this copy can't restart it) and leave.
   useEffect(() => {
@@ -912,6 +1199,30 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
     }
     return counts;
   }, [suggestions]);
+
+  // Resolves some of a team's robot problem comments (the "!" goes once none are left, and comes
+  // back for new ones), with an Undo in case it was a misclick
+  const resolveProblems = (teamNumber: number, ids: string[]) => {
+    const withIds = (current: Record<number, string[]>, change: (resolved: string[]) => string[]) => {
+      const resolved = change(current[teamNumber] ?? []);
+      const next = { ...current };
+      if (resolved.length > 0) next[teamNumber] = resolved;
+      else delete next[teamNumber];
+      return next;
+    };
+    setResolvedProblems((current) => withIds(current, (resolved) => [...new Set([...resolved, ...ids])]));
+    toast({
+      title: ids.length === 1 ? `Resolved a robot problem for ${teamNumber}` : `Resolved ${teamNumber}'s robot problems`,
+      action: (
+        <ToastAction
+          altText="Undo"
+          onClick={() => setResolvedProblems((current) => withIds(current, (resolved) => resolved.filter((id) => !ids.includes(id))))}
+        >
+          Undo
+        </ToastAction>
+      ),
+    });
+  };
 
   const handleCompile = () => {
     setCompiledIds(selectedIds.filter((id) => choices.some((choice) => choice.userId === id)));
@@ -1163,6 +1474,14 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
         menuItems={teamMenu}
         tagFilter={activeTagFilter}
         statMatches={statMatches}
+        teamStats={teamStats}
+        onResolveProblems={resolveProblems}
+        cardCorner={(teamNumber) => {
+          const teamNoteList = teamNotes.get(teamNumber);
+          return teamNoteList?.length ? (
+            <PersonalNotesHover teamNumber={teamNumber} notes={teamNoteList} names={names} currentUserId={userId} />
+          ) : null;
+        }}
         onTeamClick={(team) => {
           setInfoTeam(team.team_number);
           setInfoOpen(true);
@@ -1187,6 +1506,8 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
         devMode={devMode}
         // The host's own notes are under Everyone's Notes, apart from the live picklist's
         showMyNotes={false}
+        // Under the team's header card, so the team is named before its tags and notes
+        extraPlacement="belowHeader"
         renderHeaderAction={(teamNumber) => (
           <DnpButton
             dnp={dnpTeams.has(teamNumber)}
@@ -1196,44 +1517,43 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
           />
         )}
         renderExtra={(teamNumber) => (
-          <>
-            <TeamTagEditor
-              key={teamNumber}
-              teamNumber={teamNumber}
-              tags={tags[teamNumber] ?? []}
-              existingTags={existingTags}
-              onChange={(teamTags) =>
-                setTags((current) => {
-                  const next = { ...current };
-                  if (teamTags.length > 0) next[teamNumber] = teamTags;
-                  else delete next[teamNumber];
-                  return next;
-                })
-              }
-            />
-            <LiveTeamNoteEditor
-              key={`live-note:${teamNumber}`}
-              note={notes[teamNumber] ?? ""}
-              onChange={(note) =>
-                setNotes((current) => {
-                  const next = { ...current };
-                  if (note) next[teamNumber] = note;
-                  else delete next[teamNumber];
-                  return next;
-                })
-              }
-            />
-            {/* The sandbox's event isn't in the database, so there are no notes to read */}
-            {!isSandbox && (
-              <TeamRankings
-                key={`rankings:${teamNumber}`}
-                eventId={event.id}
+          // Tags on the left, the live picklist notes on the right (stacked on phones), so the
+          // robot's summary below starts sooner; the row is as tall as the taller of the two, and
+          // both boxes fill it (the notes' text box takes up any extra height)
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <TeamTagEditor
+                className="h-full"
+                key={teamNumber}
                 teamNumber={teamNumber}
-                picklists={picklists}
-                currentUserId={userId}
+                tags={tags[teamNumber] ?? []}
+                existingTags={existingTags}
+                onChange={(teamTags) =>
+                  setTags((current) => {
+                    const next = { ...current };
+                    if (teamTags.length > 0) next[teamNumber] = teamTags;
+                    else delete next[teamNumber];
+                    return next;
+                  })
+                }
               />
-            )}
-          </>
+            </div>
+            <div className="min-w-0">
+              <LiveTeamNoteEditor
+                key={`live-note:${teamNumber}`}
+                note={notes[teamNumber] ?? ""}
+                onChange={(note) =>
+                  setNotes((current) => {
+                    const next = { ...current };
+                    if (note) next[teamNumber] = note;
+                    else delete next[teamNumber];
+                    return next;
+                  })
+                }
+                className="h-full"
+              />
+            </div>
+          </div>
         )}
       />
 
@@ -1461,6 +1781,7 @@ export function LivePicklistViewer({ event, teams, live, userId, onExit, onTeamC
         onReorder={handleDrop}
         tagFilter={activeTagFilter}
         statMatches={statMatches}
+        teamStats={teamStats}
         onTeamClick={onTeamClick}
         emptyMessage={showDnp ? "No team is on anyone's Do Not Pick list." : "Every team is on someone's Do Not Pick list."}
       />

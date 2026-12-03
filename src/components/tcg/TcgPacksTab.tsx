@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { BookOpen, Coins, Eye, Layers, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,9 +26,19 @@ const PACK_ART: Record<string, string> = { mttd26: mttd26Cover };
 const coverOf = (pack: Pack) =>
   [...pack.cards].filter((card) => card.image_url).sort((a, b) => TCG_RARITIES.indexOf(b.rarity) - TCG_RARITIES.indexOf(a.rarity))[0];
 
-/** The Shop's TCG tab: card packs to open, and how much of each set the user has. */
-export function TcgShopTab({ userId, points, onPointsChange }: { userId: string; points: number; onPointsChange: (points: number) => void }) {
-  const navigate = useNavigate();
+/** ScouTCG's Packs tab: card packs to open, and how much of each set the user has. */
+export function TcgPacksTab({
+  userId,
+  points,
+  onPointsChange,
+  onOpenBinder,
+}: {
+  userId: string;
+  points: number;
+  onPointsChange: (points: number) => void;
+  /** Switches to the Binder tab. */
+  onOpenBinder: () => void;
+}) {
   const { toast } = useToast();
   const [packs, setPacks] = useState<Pack[] | null>(null);
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
@@ -145,7 +154,7 @@ export function TcgShopTab({ userId, points, onPointsChange }: { userId: string;
                     {opening?.id === pack.id && opening.times > 1 ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
                     Open {BULK_PACKS} for {pack.cost * BULK_PACKS} pts
                   </Button>
-                  <Button variant="outline" className="gap-1.5" onClick={() => navigate("/scoutcg?tab=binder")}>
+                  <Button variant="outline" className="gap-1.5" onClick={onOpenBinder}>
                     <BookOpen className="h-4 w-4" />
                     Card binder
                   </Button>

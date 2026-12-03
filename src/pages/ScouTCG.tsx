@@ -1,68 +1,74 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, GraduationCap, Layers } from "lucide-react";
+import { ArrowLeft, Coins, Layers } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDevMode } from "@/contexts/DevModeContext";
 import { CardBinder } from "@/components/tcg/CardBinder";
 import { DeckBuilder } from "@/components/tcg/DeckBuilder";
-import { TcgMatchScreen } from "@/components/tcg/TcgMatchScreen";
-import { TcgPlayTab } from "@/components/tcg/TcgPlayTab";
-import { TcgTutorial } from "@/components/tcg/TcgTutorial";
-import { getAllTcgCards, type TcgCard } from "@/lib/tcg";
-import { tutorialSeen } from "@/lib/scoutcg";
+import { TcgPacksTab } from "@/components/tcg/TcgPacksTab";
+import { getGameProfile } from "@/lib/gameProfiles";
 
-const TABS = ["play", "decks", "binder"] as const;
+// Play (matches) and the tutorial are switched off for now; TcgPlayTab, TcgMatchScreen and
+// TcgTutorial are kept, ready to be put back as a "play" tab.
+const TABS = ["packs", "decks", "binder"] as const;
 type Tab = (typeof TABS)[number];
 
-/** ScouTCG: play matches with your cards, build decks, and look through your binder. */
+/**
+ * ScouTCG, opened from your profile's Games: open card packs, build decks, and look through
+ * your binder.
+ */
 export default function ScouTCG() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  // ?tab=binder (from the Shop's TCG tab) opens on the binder; ?match= opens a match
+  // Dev mode spends the sandbox's points
+  const { devMode } = useDevMode();
+  // ?tab=decks or ?tab=binder opens on that tab; anything else (including old ?tab=play and
+  // ?match= links) opens on Packs
   const [searchParams, setSearchParams] = useSearchParams();
   const requested = searchParams.get("tab") as Tab | null;
-  const tab: Tab = requested && TABS.includes(requested) ? requested : "play";
-  const matchId = searchParams.get("match");
-  const [cards, setCards] = useState<TcgCard[] | null>(null);
-  // Opens by itself the first time someone comes to Play; replayable from the Tutorial button
-  const [tutorialOpen, setTutorialOpen] = useState(() => tab === "play" && !matchId && !tutorialSeen());
+  const tab: Tab = requested && TABS.includes(requested) ? requested : "packs";
+  const [points, setPoints] = useState<number | null>(null);
 
   useEffect(() => {
+    if (!user?.id) return;
     let cancelled = false;
-    getAllTcgCards().then((list) => !cancelled && setCards(list));
+    getGameProfile(user.id).then((profile) => {
+      if (!cancelled) setPoints(profile?.points ?? 0);
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [user?.id, devMode]);
 
-  const cardsById = useMemo(() => new Map((cards ?? []).map((card) => [card.id, card])), [cards]);
-  const setSizes = useMemo(() => {
-    const sizes = new Map<string, number>();
-    for (const card of cards ?? []) sizes.set(card.pack_id, (sizes.get(card.pack_id) ?? 0) + 1);
-    return sizes;
-  }, [cards]);
-
-  const openMatch = (id: string | null) => setSearchParams(id ? { tab: "play", match: id } : { tab: "play" });
+  const openTab = (value: string) => setSearchParams({ tab: value }, { replace: true });
 
   return (
     <div className="min-h-screen bg-background">
       <div className="mx-auto max-w-6xl space-y-5 px-4 py-5">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" className="gap-2 px-2" onClick={() => navigate("/profile?view=games")}>
-            <ArrowLeft className="h-4 w-4" />
-            Back
-          </Button>
-          <div className="flex items-center gap-2">
-            <Layers className="h-6 w-6 text-primary" />
-            <span className="text-2xl font-bold">ScouTCG</span>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" size="sm" className="gap-2 px-2" onClick={() => navigate("/profile?view=games")}>
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </Button>
+            <div className="flex items-center gap-2">
+              <Layers className="h-6 w-6 text-primary" />
+              <span className="text-2xl font-bold">ScouTCG</span>
+            </div>
           </div>
+          <Badge variant="outline" className="gap-1.5 border-yellow-500/40 bg-yellow-500/10 text-sm font-semibold text-yellow-400">
+            <Coins className="h-3.5 w-3.5" />
+            {points == null ? "—" : points.toLocaleString()} pts
+          </Badge>
         </div>
 
-        <Tabs value={tab} onValueChange={(value) => setSearchParams({ tab: value }, { replace: true })}>
+        <Tabs value={tab} onValueChange={openTab}>
           <TabsList className="w-full">
-            <TabsTrigger value="play" className="flex-1">
-              Play
+            <TabsTrigger value="packs" className="flex-1">
+              Packs
             </TabsTrigger>
             <TabsTrigger value="decks" className="flex-1">
               Decks
@@ -72,34 +78,11 @@ export default function ScouTCG() {
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="play" className="mt-4 space-y-4">
-            {!user?.id || cards === null ? (
-              <p className="py-10 text-center text-muted-foreground">Loading...</p>
-            ) : matchId ? (
-              <TcgMatchScreen
-                key={matchId}
-                matchId={matchId}
-                userId={user.id}
-                cardsById={cardsById}
-                setSizes={setSizes}
-                onBack={() => openMatch(null)}
-              />
+          <TabsContent value="packs" className="mt-4">
+            {user?.id && points != null ? (
+              <TcgPacksTab userId={user.id} points={points} onPointsChange={setPoints} onOpenBinder={() => openTab("binder")} />
             ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
-                  <p className="text-sm text-muted-foreground">New to ScouTCG? The tutorial walks you through a match.</p>
-                  <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setTutorialOpen(true)}>
-                    <GraduationCap className="h-4 w-4" />
-                    Tutorial
-                  </Button>
-                </div>
-                <TcgPlayTab
-                  userId={user.id}
-                  cardsById={cardsById}
-                  onOpenMatch={openMatch}
-                  onBuildDeck={() => setSearchParams({ tab: "decks" })}
-                />
-              </>
+              <p className="py-10 text-center text-muted-foreground">Loading packs...</p>
             )}
           </TabsContent>
 
@@ -112,7 +95,6 @@ export default function ScouTCG() {
           </TabsContent>
         </Tabs>
       </div>
-      {cards && <TcgTutorial open={tutorialOpen} onOpenChange={setTutorialOpen} cards={cards} />}
     </div>
   );
 }

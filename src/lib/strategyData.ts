@@ -20,14 +20,7 @@ export const SCOUTING_DATA_TYPES: Array<{ value: ScoutingDataType; label: string
   { value: "pit", label: "Pit" },
 ];
 
-/** How the Event page orders its teams. */
-export type EventTeamSort = "number" | "rank" | "points";
 
-export const EVENT_TEAM_SORTS: Array<{ value: EventTeamSort; label: string }> = [
-  { value: "number", label: "Team number" },
-  { value: "rank", label: "TBA ranking" },
-  { value: "points", label: "Scouting avg points" },
-];
 
 /** One quantitative scouting submission, flattened for the quantitative table. */
 export interface QuantRow {
@@ -902,9 +895,69 @@ export function buildTeamDashboard(
   };
 }
 
+/**
+ * The robot problems scouts noted (the review page's "Robot Problems?" box) in a team's last
+ * `count` scouted matches, in match order; empty when its recent matches went fine.
+ */
+export function recentRobotProblems(team: TeamDashboard, count = RECENT_MATCH_COUNT): TeamNote[] {
+  const recent = team.allMatchFuel
+    .flatMap((match) => (match.matchNumber == null ? [] : [match.matchNumber]))
+    .sort((a, b) => b - a)
+    .slice(0, count);
+  return team.robotProblems.filter((note) => note.matchNumber != null && recent.includes(note.matchNumber));
+}
+
 export const ORDINALS = ["1st", "2nd", "3rd"];
 
 export const formatNumber = (value: number) => value.toFixed(1);
+
+/** One submission's points by period: auto FUEL plus the auto climb, teleop FUEL, and the endgame climb. */
+const autoPointsOf = (row: QuantRow) => row.autoShots * POINTS_PER_SHOT + (AUTO_TOWER_POINTS[towerLevel(row.autoClimb)] ?? 0);
+const teleopPointsOf = (row: QuantRow) => row.teleopShots * POINTS_PER_SHOT;
+const endgamePointsOf = (row: QuantRow) => ENDGAME_TOWER_POINTS[towerLevel(row.endgameClimb)] ?? 0;
+
+/** A team's average scouted points per match, in total and by period. */
+export interface TeamScoreAverages {
+  total: number;
+  /** Auto FUEL plus the auto tower climb. */
+  auto: number;
+  /** Teleop FUEL. */
+  teleop: number;
+  /** The endgame tower climb. */
+  endgame: number;
+  matches: number;
+}
+
+/**
+ * Every scouted team's average points per match (co-scouted matches averaged first, as the team
+ * page does), split into auto, teleop and endgame; the total matches the team page's average.
+ */
+export function eventTeamScoreAverages(quant: QuantRow[]): Map<number, TeamScoreAverages> {
+  const byTeam = new Map<number, Map<number | string, QuantRow[]>>();
+  for (const row of quant) {
+    if (row.teamNumber == null) continue;
+    const matches = byTeam.get(row.teamNumber) ?? new Map<number | string, QuantRow[]>();
+    const key = row.matchNumber ?? row.id;
+    matches.set(key, [...(matches.get(key) ?? []), row]);
+    byTeam.set(row.teamNumber, matches);
+  }
+  const averages = new Map<number, TeamScoreAverages>();
+  for (const [teamNumber, matches] of byTeam) {
+    const perMatch = [...matches.values()].map((rows) => {
+      const mean = (value: (row: QuantRow) => number) => rows.reduce((sum, row) => sum + value(row), 0) / rows.length;
+      return { auto: mean(autoPointsOf), teleop: mean(teleopPointsOf), endgame: mean(endgamePointsOf), total: mean((row) => row.totalPoints) };
+    });
+    const average = (key: keyof (typeof perMatch)[number]) => perMatch.reduce((sum, match) => sum + match[key], 0) / perMatch.length;
+    averages.set(teamNumber, {
+      total: average("total"),
+      auto: average("auto"),
+      teleop: average("teleop"),
+      endgame: average("endgame"),
+      matches: perMatch.length,
+    });
+  }
+  return averages;
+}
 
 /** Everything buildTeamDashboard needs for one event. */
 export interface EventData {

@@ -139,7 +139,7 @@ export function DeckBuilder({ userId }: { userId: string }) {
           </button>
         </div>
         {ownedCards.length === 0 && (
-          <p className="text-center text-sm text-muted-foreground">You don't have any cards yet. Open packs in the Shop's TCG tab to get some.</p>
+          <p className="text-center text-sm text-muted-foreground">You don't have any cards yet. Open packs in the Packs tab to get some.</p>
         )}
       </div>
     );

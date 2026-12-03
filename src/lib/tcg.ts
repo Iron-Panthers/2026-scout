@@ -20,7 +20,7 @@ export function setCodeFor(packId: string): string {
   return match ? `${match[1].toUpperCase()} ${match[2]}` : packId.toUpperCase();
 }
 
-/** A card pack sold in the Shop's TCG tab. */
+/** A card pack sold in ScouTCG's Packs tab. */
 export interface TcgPack {
   id: string;
   name: string;
