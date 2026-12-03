@@ -61,7 +61,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "scoutcg",
     name: "ScouTCG",
-    description: "Battle another player with the ScouTCG cards you've collected.",
+    description: "Build decks and browse the ScouTCG cards you've collected.",
     cost: 0,
     iframeUrl: "",
     thumbnailUrl: "/game-thumbnails/scoutcg.svg",
