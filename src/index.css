@@ -981,3 +981,161 @@ html {
     animation: none !important;
   }
 }
+
+/* ── TCG cards ─────────────────────────────────────────────────────────── */
+/* A foil sheen sweeping across Epic and Legendary card photos */
+.tcg-holo {
+  background: linear-gradient(115deg, transparent 20%, rgb(255 255 255 / 0.45) 35%, rgb(255 120 220 / 0.25) 42%, rgb(120 220 255 / 0.25) 50%, rgb(255 255 160 / 0.3) 57%, transparent 72%);
+  background-size: 250% 250%;
+  mix-blend-mode: screen;
+  animation: tcg-holo-sweep 4s ease-in-out infinite;
+}
+@keyframes tcg-holo-sweep {
+  0%, 100% { background-position: 100% 100%; }
+  50% { background-position: 0% 0%; }
+}
+/* Legendary cards: a gold border with a rainbow glint */
+.tcg-gold-border {
+  background: linear-gradient(135deg, #f6d365, #fda085, #f6d365, #a1ffce, #f6d365);
+  background-size: 300% 300%;
+  animation: tcg-holo-sweep 6s ease-in-out infinite;
+}
+/* Epic cards' border: polished silver, with a sheen sweeping across it */
+.tcg-silver-border {
+  background: linear-gradient(135deg, #cbd5e1, #f8fafc, #94a3b8, #e2e8f0, #64748b, #f1f5f9, #cbd5e1);
+  background-size: 300% 300%;
+  animation: tcg-holo-sweep 6s ease-in-out infinite;
+}
+/* The Legendary symbol's silver stars */
+.tcg-silver-text {
+  background: linear-gradient(180deg, #f8fafc, #94a3b8 55%, #e2e8f0);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0.04em #475569;
+}
+.tcg-back {
+  background:
+    radial-gradient(circle at 50% 45%, rgb(255 255 255 / 0.15), transparent 55%),
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.06) 0 0.4em, transparent 0.4em 0.8em),
+    linear-gradient(160deg, #1e3a8a, #0f172a 60%, #7f1d1d);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-holo, .tcg-gold-border, .tcg-silver-border { animation: none; }
+}
+/* A "New" pill growing out to its size, with a little overshoot */
+.tcg-pop {
+  animation: tcg-pop 350ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes tcg-pop {
+  from { transform: scale(0); }
+  to { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-pop { animation: none; }
+}
+
+/* ScouTCG: the battery die tumbling (see TcgBoard.tsx) */
+.tcg-die-rolling {
+  animation: tcg-die-roll 300ms linear infinite;
+}
+@keyframes tcg-die-roll {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-6px, -10px) rotate(-90deg); }
+  50% { transform: translate(5px, 2px) rotate(-180deg); }
+  75% { transform: translate(-3px, -6px) rotate(-270deg); }
+  100% { transform: translate(0, 0) rotate(-360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-die-rolling { animation: none; }
+}
+
+/* ScouTCG: a card flipping over in the round reveal (see TcgReveal.tsx) */
+.tcg-flip {
+  perspective: 1000px;
+}
+.tcg-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 600ms cubic-bezier(0.4, 0.2, 0.2, 1);
+}
+.tcg-flipped {
+  transform: rotateY(180deg);
+}
+.tcg-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.tcg-face-front {
+  transform: rotateY(180deg);
+}
+/* The points a robot adds, rising off it */
+.tcg-float-up {
+  animation: tcg-float-up 700ms ease-out both;
+}
+@keyframes tcg-float-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-flip-inner { transition: none; }
+  .tcg-float-up { animation: none; }
+}
+
+/* ScouTCG pack opening (see PackOpening.tsx): a pack appearing, bobbing while it waits to be
+   cut, and the light running along where to cut */
+.tcg-pack-idle {
+  animation: tcg-pack-idle 2.4s ease-in-out infinite;
+}
+@keyframes tcg-pack-idle {
+  0%, 100% { transform: translateY(0) rotate(-0.6deg); }
+  50% { transform: translateY(-6px) rotate(0.6deg); }
+}
+.tcg-pack-in {
+  animation: tcg-pack-in 450ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+@keyframes tcg-pack-in {
+  from { opacity: 0; transform: translateY(40px) scale(0.85); }
+  to { opacity: 1; transform: none; }
+}
+.tcg-cut-hint {
+  animation: tcg-cut-hint 1.6s ease-in-out infinite;
+}
+@keyframes tcg-cut-hint {
+  0% { left: 0%; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-pack-idle, .tcg-pack-in { animation: none; }
+}
+
+/* ScouTCG god packs (see PackOpening.tsx): once one is cut open, a flash, then light rays
+   turning behind its cards */
+.tcg-god-rays {
+  background:
+    repeating-conic-gradient(from 0deg, rgba(253, 224, 71, 0.22) 0deg 7deg, transparent 7deg 18deg);
+  animation: tcg-god-rays 24s linear infinite;
+  transform: translate(-50%, -50%);
+}
+@keyframes tcg-god-rays {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+.tcg-god-flash {
+  animation: tcg-god-flash 750ms ease-out both;
+}
+@keyframes tcg-god-flash {
+  0% { opacity: 0; }
+  15% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-god-rays, .tcg-god-flash { animation: none; }
+  .tcg-god-flash { opacity: 0; }
+}

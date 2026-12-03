@@ -49,8 +49,8 @@ import CosmeticAvatar from "@/components/CosmeticAvatar";
 import { ThemeBackgroundToggle } from "@/components/ThemeBackgroundToggle";
 import { useSettings } from "@/contexts/SettingsContext";
 import { GameCard } from "@/components/GameCard";
-import { GamePlayer } from "@/components/GamePlayer";
 import { CrateOpeningAnimation, CrateVisual } from "@/components/CrateOpeningAnimation";
+import { TcgShopTab } from "@/components/tcg/TcgShopTab";
 import { useToast } from "@/hooks/use-toast";
 import { useRandomSubtitle } from "@/hooks/useRandomSubtitle";
 import { SHOP_SUBTITLES } from "@/config/headerSubtitles";
@@ -187,7 +187,6 @@ export default function Shop({
   const [buying, setBuying] = useState(false);
   const [buyGameTarget, setBuyGameTarget] = useState<GameDefinition | null>(null);
   const [buyingGame, setBuyingGame] = useState(false);
-  const [playingGame, setPlayingGame] = useState<GameDefinition | null>(null);
   const [crateOpen, setCrateOpen] = useState(false);
   const [crateTierIndex, setCrateTierIndex] = useState(0);
   // Days signed on during each seasonal event with a sign-on-every-day reward
@@ -444,6 +443,9 @@ export default function Shop({
                 <TabsTrigger value="crates" className="flex-1 gap-1.5">
                   Crates
                 </TabsTrigger>
+                <TabsTrigger value="tcg" className="flex-1 gap-1.5">
+                  TCG
+                </TabsTrigger>
                 <TabsTrigger value="games" className="flex-1 gap-1.5">
                   Games
                 </TabsTrigger>
@@ -471,6 +473,15 @@ export default function Shop({
                   onOpenCrate={() => setCrateOpen(true)}
                 />
               </TabsContent>
+              <TabsContent value="tcg" className="mt-4">
+                {user?.id && (
+                  <TcgShopTab
+                    userId={user.id}
+                    points={points}
+                    onPointsChange={(next) => setGameProfile((prev) => (prev ? { ...prev, points: next } : prev))}
+                  />
+                )}
+              </TabsContent>
               <TabsContent value="games" className="mt-4">
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
                   {GAMES.map((game) => {
@@ -482,7 +493,9 @@ export default function Shop({
                         isUnlocked={isUnlocked}
                         userPoints={points}
                         onBuy={() => setBuyGameTarget(game)}
-                        onPlay={() => setPlayingGame(game)}
+                        // Games are played from the profile's Games tab, not the Shop
+                        onPlay={() => navigate("/profile?view=games")}
+                        playElsewhereLabel="Play in your profile"
                         playUnlockAnimation={justUnlockedGameId === game.id}
                       />
                     );
@@ -664,16 +677,6 @@ export default function Shop({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* Game player overlay */}
-      {playingGame && (
-        <GamePlayer
-          game={playingGame}
-          onClose={() => setPlayingGame(null)}
-          // Bought FRCdle spins come out of the balance shown here
-          onPointsChange={(newPoints) => setGameProfile((prev) => (prev ? { ...prev, points: newPoints } : prev))}
-        />
-      )}
 
       {/* Crate opening animation */}
       <CrateOpeningAnimation

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fde047"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1e3a8a"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-12 150 150)">
+    <rect x="62" y="58" width="118" height="165" rx="12" fill="url(#frame)"/>
+    <rect x="70" y="66" width="102" height="149" rx="7" fill="url(#back)" opacity="0.85"/>
+  </g>
+  <g transform="rotate(10 150 150)">
+    <rect x="118" y="70" width="118" height="165" rx="12" fill="url(#frame)"/>
+    <rect x="126" y="78" width="102" height="149" rx="7" fill="url(#back)"/>
+    <circle cx="177" cy="138" r="30" fill="rgba(0,0,0,0.3)" stroke="#fff" stroke-width="6"/>
+    <text x="177" y="146" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="22" fill="#fff">5026</text>
+    <text x="177" y="198" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="16" letter-spacing="2" fill="#fff">ScouTCG</text>
+  </g>
+</svg>

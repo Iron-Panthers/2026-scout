@@ -69,6 +69,14 @@ interface DevData {
   sandboxFrcdleSpins?: DevFrcdleSpin[];
   /** Achievements earned in the sandbox (id → when), kept apart from the account's real ones. */
   sandboxAchievements?: Record<string, string>;
+  /** TCG cards pulled in the sandbox (card id → copies), kept apart from the account's real binder. */
+  sandboxTcgCards?: Record<string, number>;
+  /** ScouTCG decks built in the sandbox (from the sandbox's cards), kept apart from the account's. */
+  sandboxTcgDecks?: Array<{ id: string; name: string; card_ids: string[]; updated_at: string }>;
+  /** God packs the sandbox is owed: its next pack openings are god packs, one each. */
+  sandboxGodPacks?: number;
+  /** Which of SANDBOX_GOD_PACK_GRANTS this sandbox has already been given. */
+  sandboxGodPackGrants?: string[];
   /** Days the app was opened during each seasonal event (event id → "YYYY-MM-DD" days), kept apart from the account's. */
   sandboxSeasonalLogins?: Record<string, string[]>;
   teams: Array<{ team_number: number; nickname: string }>;
@@ -397,6 +405,97 @@ export function buyDevFrcdleSpin(
   data.gameProfile = { ...data.gameProfile, points: data.gameProfile.points - cost, updated_at: new Date().toISOString() };
   saveDevData(userId, data);
   return { spin, points: data.gameProfile.points };
+}
+
+// ---------------------------------------------------------------------------
+// TCG (sandbox stand-in for open_tcg_pack and the binder)
+// ---------------------------------------------------------------------------
+
+/** The sandbox's card binder: copies of each card, by card id. */
+export function getDevTcgBinder(userId: string): Record<string, number> {
+  return getDevData(userId).sandboxTcgCards ?? {};
+}
+
+/**
+ * A sandbox pack: paid from the sandbox's points, with the cards (already rolled) added to the
+ * sandbox binder. Whether each pull is the binder's first copy, in order; an error when it
+ * can't afford it.
+ */
+export function openDevTcgPack(
+  userId: string,
+  cost: number,
+  cardIds: string[]
+): { points: number; isNew: boolean[] } | { error: string } {
+  const data = getDevData(userId);
+  if (data.gameProfile.points < cost) {
+    return { error: `Not enough points. You need ${cost} but have ${data.gameProfile.points}.` };
+  }
+  const binder = { ...(data.sandboxTcgCards ?? {}) };
+  const isNew = cardIds.map((id) => {
+    const first = !binder[id];
+    binder[id] = (binder[id] ?? 0) + 1;
+    return first;
+  });
+  data.sandboxTcgCards = binder;
+  data.gameProfile = { ...data.gameProfile, points: data.gameProfile.points - cost, updated_at: new Date().toISOString() };
+  saveDevData(userId, data);
+  return { points: data.gameProfile.points, isNew };
+}
+
+/**
+ * God packs handed to every sandbox, once each (by id): add an id here to give developers' sandboxes
+ * a god pack for their next opening.
+ */
+const SANDBOX_GOD_PACK_GRANTS = ["2026-12-01"];
+
+/** Whether the sandbox's next pack is a god pack it's owed (handing out any new grants first). */
+export function devGodPackOwed(userId: string): boolean {
+  const data = getDevData(userId);
+  const given = data.sandboxGodPackGrants ?? [];
+  const fresh = SANDBOX_GOD_PACK_GRANTS.filter((id) => !given.includes(id));
+  if (fresh.length > 0) {
+    data.sandboxGodPacks = (data.sandboxGodPacks ?? 0) + fresh.length;
+    data.sandboxGodPackGrants = [...given, ...fresh];
+    saveDevData(userId, data);
+  }
+  return (data.sandboxGodPacks ?? 0) > 0;
+}
+
+/** Uses up one god pack the sandbox was owed (once that pack has been opened). */
+export function spendDevGodPack(userId: string): void {
+  const data = getDevData(userId);
+  data.sandboxGodPacks = Math.max(0, (data.sandboxGodPacks ?? 0) - 1);
+  saveDevData(userId, data);
+}
+
+type DevTcgDeck = NonNullable<DevData["sandboxTcgDecks"]>[number];
+
+/** The sandbox's ScouTCG decks. */
+export function getDevTcgDecks(userId: string): DevTcgDeck[] {
+  return getDevData(userId).sandboxTcgDecks ?? [];
+}
+
+/** Saves a sandbox deck (a new one when it has no id) and returns it as stored. */
+export function saveDevTcgDeck(userId: string, deck: { id?: string; name: string; card_ids: string[] }): DevTcgDeck {
+  const data = getDevData(userId);
+  const saved: DevTcgDeck = {
+    id: deck.id ?? `dev-deck-${Date.now()}`,
+    name: deck.name,
+    card_ids: deck.card_ids,
+    updated_at: new Date().toISOString(),
+  };
+  const decks = (data.sandboxTcgDecks ?? []).filter((existing) => existing.id !== saved.id);
+  const index = (data.sandboxTcgDecks ?? []).findIndex((existing) => existing.id === saved.id);
+  decks.splice(index === -1 ? decks.length : index, 0, saved);
+  data.sandboxTcgDecks = decks;
+  saveDevData(userId, data);
+  return saved;
+}
+
+export function deleteDevTcgDeck(userId: string, deckId: string): void {
+  const data = getDevData(userId);
+  data.sandboxTcgDecks = (data.sandboxTcgDecks ?? []).filter((deck) => deck.id !== deckId);
+  saveDevData(userId, data);
 }
 
 // ---------------------------------------------------------------------------

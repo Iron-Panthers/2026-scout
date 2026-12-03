@@ -31,6 +31,7 @@ export function TeamRankings({
   teamNumber,
   picklists,
   currentUserId,
+  className,
 }: {
   eventId: string;
   teamNumber: number;
@@ -38,6 +39,11 @@ export function TeamRankings({
   picklists: PersonalPicklist[];
   /** The host, whose own row is marked "(you)". */
   currentUserId?: string;
+  /**
+   * Sizes the section (e.g. "h-full" to fill a fixed height); its heading stays put and the
+   * list under it scrolls.
+   */
+  className?: string;
 }) {
   const [notes, setNotes] = useState<UserTeamNote[] | null>(null);
   const [notesFailed, setNotesFailed] = useState(false);
@@ -112,8 +118,8 @@ export function TeamRankings({
   );
 
   return (
-    <div className="space-y-3 rounded-lg border p-3">
-      <div className="flex items-center gap-2">
+    <div className={`flex flex-col gap-3 rounded-lg border p-3 ${className ?? ""}`}>
+      <div className="flex shrink-0 items-center gap-2">
         <ListOrdered className="h-4 w-4 text-muted-foreground" />
         <p className="text-sm font-semibold">Rankings & Notes</p>
         {sorted && sorted.length > 0 && <span className="text-xs text-muted-foreground tabular-nums">({sorted.length})</span>}
@@ -127,7 +133,7 @@ export function TeamRankings({
       ) : sorted.length === 0 ? (
         <p className="text-xs text-muted-foreground">Nobody has made a picklist or written notes on {teamNumber} yet.</p>
       ) : (
-        <div className="space-y-1.5">
+        <div className="-mr-1 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
           {sorted.map((person) =>
             person.note ? (
               <Collapsible key={person.userId}>

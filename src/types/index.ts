@@ -239,6 +239,8 @@ export interface GameDefinition {
   thumbnailUrl: string;
   /** "contain" shows the whole thumbnail (e.g. a wide logo) instead of cropping it to fill. Defaults to "cover". */
   thumbnailFit?: "cover" | "contain";
+  /** A game built into the app with its own page: playing it opens this route instead of iframeUrl. */
+  route?: string;
 }
 
 export interface GameProfile {

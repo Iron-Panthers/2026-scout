@@ -701,17 +701,20 @@ function NotesCard({ team, compareKey }: { team: TeamDashboard; compareKey?: Com
 }
 
 /** Everything the event's scouting data says about one team. */
-export function TeamSummary({ team, data, scoutersPerRobot, onSelectTeam, headerAction }: {
+export function TeamSummary({ team, data, scoutersPerRobot, onSelectTeam, headerAction, belowHeader }: {
   team: TeamDashboard;
   data: EventData;
   scoutersPerRobot: 1 | 2;
   onSelectTeam: (teamNumber: number) => void;
   /** Shown at the top right of the team's header card. */
   headerAction?: React.ReactNode;
+  /** Shown right under the team's header card, before the robot's data (e.g. the live picklist's tags and notes). */
+  belowHeader?: React.ReactNode;
 }) {
   return (
     <div className="space-y-4">
       <TeamHeaderCard team={team} data={data} scoutersPerRobot={scoutersPerRobot} action={headerAction} />
+      {belowHeader}
       <FuelCard entries={[{ team, color: "var(--compare-a)" }]} />
       <FuelByMatchCard teams={[team]} />
       <MatchList teamNumber={team.teamNumber} schedule={data.schedule} recentMatches={team.recentMatches} onSelectTeam={onSelectTeam} />
