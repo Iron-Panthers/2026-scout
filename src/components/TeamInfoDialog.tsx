@@ -110,6 +110,8 @@ interface TeamInfoDialogProps {
   devMode: boolean;
   /** Extra controls for the team being viewed, shown above the notes (e.g. the live picklist's tag editor). */
   renderExtra?: (teamNumber: number) => React.ReactNode;
+  /** Where `renderExtra` goes: at the top (default), or under the team's header card. */
+  extraPlacement?: "top" | "belowHeader";
   /** Show the viewer's own picklist notes (on by default). */
   showMyNotes?: boolean;
   /** A control for the team being viewed, at the top right of its summary (e.g. the live picklist's DNP button). */
@@ -129,6 +131,7 @@ export function TeamInfoDialog({
   userName,
   devMode,
   renderExtra,
+  extraPlacement = "top",
   showMyNotes = true,
   renderHeaderAction,
 }: TeamInfoDialogProps) {
@@ -172,6 +175,8 @@ export function TeamInfoDialog({
   const team = useMemo(() => (data && viewedTeam ? buildTeamDashboard(viewedTeam, data) : null), [data, viewedTeam]);
 
   if (!viewedTeam) return null;
+  const extra = renderExtra?.(viewedTeam);
+  const extraBelowHeader = extraPlacement === "belowHeader";
 
   let body;
   if (!event) {
@@ -198,9 +203,12 @@ export function TeamInfoDialog({
         scoutersPerRobot={event.scouters_per_robot ?? 2}
         onSelectTeam={(next) => setPicked({ from: teamNumber, teamNumber: next })}
         headerAction={renderHeaderAction?.(viewedTeam)}
+        belowHeader={extraBelowHeader ? extra : undefined}
       />
     );
   }
+  // Still loading (or no event): the extra goes under the message until the header card is there
+  const extraAfterBody = extraBelowHeader && !(event && data && team && !current?.error);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -214,9 +222,10 @@ export function TeamInfoDialog({
           <DialogDescription>{team?.name ?? "Team summary"}</DialogDescription>
         </DialogHeader>
 
-        {/* With the notes on top, they start below the dialog's close button (top-4, 16px tall). */}
-        <div className={`min-w-0 space-y-4 ${showMyNotes ? "pt-8 sm:pt-4" : ""}`}>
-          {renderExtra?.(viewedTeam)}
+        {/* With the notes (or the header card and its action) on top, they start below the dialog's
+            close button (top-4, 16px tall). */}
+        <div className={`min-w-0 space-y-4 ${showMyNotes || extraBelowHeader ? "pt-8 sm:pt-4" : ""}`}>
+          {!extraBelowHeader && extra}
 
           {/* Keyed so each team's notes start closed and never show another team's text. */}
           {showMyNotes && (
@@ -229,6 +238,7 @@ export function TeamInfoDialog({
           )}
 
           {body}
+          {extraAfterBody && extra}
         </div>
       </DialogContent>
     </Dialog>
