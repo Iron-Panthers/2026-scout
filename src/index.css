@@ -133,8 +133,9 @@ html {
 }
 
 .dark,
-[data-theme="ben"] {
-  /* Dark mode is the default, but keeping this for consistency. Ben Mode shares it (see below). */
+[data-theme="ben"],
+[data-theme="verity"] {
+  /* Dark mode is the default, but keeping this for consistency. Ben Mode and the Verity theme share it (see below). */
   --background: hsl(0, 0%, 7%);
   --foreground: hsl(0, 0%, 98%);
   --card: hsl(0, 0%, 10%);
@@ -211,6 +212,15 @@ html {
 [data-theme="ben"] [data-slot="button"] {
   background-image: linear-gradient(rgba(150, 150, 150, 0.1), rgba(150, 150, 150, 0.2)), url('/ben.png') !important;
   background-size: 100% 100% !important;
+  background-repeat: no-repeat !important;
+  background-position: center !important;
+}
+
+/* The Verity theme — the same idea as Ben Mode, with verity.png on every button (contained, so her
+   round face isn't stretched, over the button's own background). */
+[data-theme="verity"] [data-slot="button"] {
+  background-image: linear-gradient(rgba(150, 150, 150, 0.1), rgba(150, 150, 150, 0.2)), url('/verity.png') !important;
+  background-size: 100% 100%, contain !important;
   background-repeat: no-repeat !important;
   background-position: center !important;
 }
@@ -1138,4 +1148,42 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .tcg-god-rays, .tcg-god-flash { animation: none; }
   .tcg-god-flash { opacity: 0; }
+}
+
+/* Easter egg: the Uncommon Crate's legendary dot (Shop) turns around to show Verity's face, then
+   turns back, staying the dot's size. The flipper is drawn at 40px and shrunk to the dot's 8px,
+   so the face stays sharp. */
+.verity-flipper {
+  transform: translate(-50%, -50%) scale(0.2);
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+.verity-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+}
+.verity-back {
+  transform: rotateY(180deg);
+}
+.verity-flip {
+  animation: verity-flip 3.2s ease-in-out forwards;
+}
+@keyframes verity-flip {
+  0% { transform: translate(-50%, -50%) scale(0.2) rotateY(0deg); }
+  25% { transform: translate(-50%, -50%) scale(0.2) rotateY(180deg); }
+  80% { transform: translate(-50%, -50%) scale(0.2) rotateY(180deg); }
+  100% { transform: translate(-50%, -50%) scale(0.2) rotateY(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No spinning: the face just shows for a moment */
+  .verity-flip {
+    animation: verity-show 2.5s step-end forwards;
+  }
+  @keyframes verity-show {
+    0% { transform: translate(-50%, -50%) scale(0.2) rotateY(180deg); }
+    100% { transform: translate(-50%, -50%) scale(0.2) rotateY(0deg); }
+  }
 }

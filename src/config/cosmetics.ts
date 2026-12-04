@@ -41,13 +41,19 @@ export interface CosmeticDefinition {
    * (src/config/eventCurrency.ts). Each event's Shop tab only shows its own items.
    */
   competitionEvent?: string;
+  /**
+   * Only earned by finding an easter egg (e.g. Verity in the Shop's crates): never sold or won
+   * from crates, and the Collector achievement doesn't need it.
+   */
+  secret?: boolean;
 }
 
 /**
- * Only available for a limited time (competition event items and seasonal event items), so
- * they're kept out of the Themes tab and crates, and the Collector achievement doesn't need them.
+ * Only available for a limited time (competition event items and seasonal event items) or from
+ * an easter egg, so they're kept out of the Themes tab and crates, and the Collector achievement
+ * doesn't need them.
  */
-export const isLimitedCosmetic = (item: CosmeticDefinition) => item.currency === "event" || !!item.seasonalEvent;
+export const isLimitedCosmetic = (item: CosmeticDefinition) => item.currency === "event" || !!item.seasonalEvent || !!item.secret;
 
 export type ThemeBackground = "light" | "dark";
 
@@ -902,6 +908,29 @@ export const COSMETICS: CosmeticDefinition[] = [
     cost: 1000,
     rarity: "legendary",
     themeValue: "ben",
+  },
+  // Verity: found by clicking the Uncommon Crate's legendary dot in the Shop (the "Find
+  // Verity." achievement), never sold
+  {
+    id: "decoration_verity",
+    name: "Verity",
+    description: "Hey! It's me!",
+    category: "decoration",
+    url: "/verity.png",
+    cost: 0,
+    rarity: "legendary",
+    secret: true,
+  },
+  {
+    id: "theme_verity",
+    name: "Verity",
+    description: "Hey! It's me!",
+    category: "theme",
+    url: "/verity.png",
+    cost: 0,
+    rarity: "legendary",
+    themeValue: "verity",
+    secret: true,
   },
   {
     id: "theme_greybots",
