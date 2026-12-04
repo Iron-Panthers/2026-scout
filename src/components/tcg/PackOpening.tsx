@@ -42,7 +42,7 @@ export function TcgPackArt({ name, cardsPerPack, cover, art, width = 150 }: { na
 
 /** How long a card takes to slide off to the side (ms). */
 const FLY_MS = 380;
-/** Tearing the top strip off (all of it, from a tap), then the pack dropping away (ms). */
+/** Tearing the top strip off (all of it, from fast-forward), then the pack dropping away (ms). */
 const PEEL_MS = 750;
 const SLIDE_MS = 600;
 /** Holding fast-forward runs everything this much quicker, stepping on by itself this often (ms). */
@@ -94,7 +94,7 @@ interface PackOpeningProps {
 }
 
 /**
- * Opening packs: swipe across the top of a pack to cut it open (or tap it), and it drops away
+ * Opening packs: swipe across the top of a pack to cut it open (a tap won't), and it drops away
  * to uncover its cards. Swipe each card off to the side to see the next (rarest last, as in a
  * real pack), then the pack's cards are shown together. Opening several, the packs appear one
  * at a time: tap on from one pack's cards and the next appears to be cut; after the last, every card pulled
@@ -116,7 +116,7 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
 
   // The cut: how far along the top the tear has got (0–1), and the finger doing it
   const [peel, setPeel] = useState(0);
-  const cut = useRef<{ x: number; moved: boolean } | null>(null);
+  const cut = useRef<{ x: number } | null>(null);
   const [cutting, setCutting] = useState(false);
   // The top card: being dragged sideways, then sliding off one way or the other
   const [dragX, setDragX] = useState(0);
@@ -206,7 +206,7 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
   const pointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (stage === "pack") {
       e.currentTarget.setPointerCapture(e.pointerId);
-      cut.current = { x: e.clientX, moved: false };
+      cut.current = { x: e.clientX };
       setCutting(true);
     } else if (stage === "reveal" && !leaving) {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -218,7 +218,6 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
     if (cut.current) {
       // The tear follows the finger across, whichever way it goes
       const dx = Math.abs(e.clientX - cut.current.x);
-      if (dx > 6) cut.current.moved = true;
       const along = Math.min(1, dx / (packWidth * 0.85));
       setPeel((prev) => Math.max(prev, along));
       if (along >= 1) {
@@ -234,13 +233,12 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
   };
   const pointerUp = () => {
     if (cut.current) {
-      const { moved } = cut.current;
       cut.current = null;
       setCutting(false);
-      // A tap cuts it all the way; a cut let go part way finishes, or springs back if it's short
-      if (!moved) finishCut(0);
-      else if (peel >= CUT_FINISH) finishCut(peel);
-      else animatePeel(peel, 0, 220, () => {});
+      // Only a swipe opens it (a tap does nothing): a cut let go part way finishes, or springs
+      // back if it's short. (Holding fast-forward still cuts it by itself.)
+      if (peel >= CUT_FINISH) finishCut(peel);
+      else if (peel > 0) animatePeel(peel, 0, 220, () => {});
     } else if (swipe.current) {
       const { moved } = swipe.current;
       swipe.current = null;
