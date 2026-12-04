@@ -166,6 +166,16 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     measure: unlocked("mad_collector"),
     goal: 1,
   },
+  // Easter eggs
+  {
+    id: "find_verity",
+    name: "Find Verity.",
+    description: "Hey! It's me!",
+    icon: "eye",
+    measure: unlocked("find_verity"),
+    goal: 1,
+    secret: true,
+  },
 ];
 
 export type UnlockableAchievement =
@@ -184,7 +194,8 @@ export type UnlockableAchievement =
   | "frcdle_xp_1k"
   | "frcdle_xp_10k"
   | "frcdle_xp_100k"
-  | "mad_collector";
+  | "mad_collector"
+  | "find_verity";
 
 /**
  * Points each achievement pays (once, when it's earned). The database pays them from its
@@ -193,7 +204,9 @@ export type UnlockableAchievement =
  * supabase/migrations/20261027050_add_live_picklist_achievements.sql,
  * supabase/migrations/20261102010_add_yapper_achievement.sql and
  * supabase/migrations/20261105040_add_theres_nothing_achievement.sql and
- * supabase/migrations/20261124050_add_tcg_frcdle_betting_achievements.sql).
+ * supabase/migrations/20261124050_add_tcg_frcdle_betting_achievements.sql and
+ * supabase/migrations/20261203010_add_find_verity_achievement.sql and
+ * supabase/migrations/20261203020_find_verity_203_points.sql).
  */
 export const ACHIEVEMENT_POINTS: Record<string, number> = {
   first_match: 10,
@@ -224,6 +237,7 @@ export const ACHIEVEMENT_POINTS: Record<string, number> = {
   frcdle_xp_10k: 1000,
   frcdle_xp_100k: 5000,
   mad_collector: 3000,
+  find_verity: 203,
 };
 
 import { ACHIEVEMENT_UNLOCKED_EVENT } from "@/lib/achievementEvents";

@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { getGameProfile } from "@/lib/gameProfiles";
-import { purchaseCosmetic, openCrate } from "@/lib/shopService";
+import { purchaseCosmetic, openCrate, grantCosmetics } from "@/lib/shopService";
 import { purchaseGame } from "@/lib/gameProfiles";
 import { unlockAchievement } from "@/lib/achievements";
 import { getActiveEvent, isEventWithinWindow } from "@/lib/matches";
@@ -200,6 +200,15 @@ export default function Shop({
     setGameProfile(gp);
     setLoading(false);
   }, [user?.id]);
+
+  // Easter egg (the Uncommon Crate's legendary dot): "Find Verity.", with the Verity decoration
+  // and Verity theme. Clicking again just replays the animation.
+  const findVerity = async () => {
+    if (!user?.id) return;
+    void unlockAchievement(user.id, "find_verity");
+    const given = await grantCosmetics(user.id, ["decoration_verity", "theme_verity"]);
+    if (given.length > 0) await loadProfile();
+  };
 
   // Collector: once they own every cosmetic they can always get. The free defaults don't
   // count, and neither do event and seasonal items, which are only around for a while.
@@ -467,6 +476,7 @@ export default function Shop({
                   onPrevTier={() => setCrateTierIndex((i) => (i - 1 + CRATE_TIERS.length) % CRATE_TIERS.length)}
                   onNextTier={() => setCrateTierIndex((i) => (i + 1) % CRATE_TIERS.length)}
                   onOpenCrate={() => setCrateOpen(true)}
+                  onFindVerity={findVerity}
                 />
               </TabsContent>
               <TabsContent value="games" className="mt-4">
@@ -688,9 +698,13 @@ interface CratesTabProps {
   onPrevTier: () => void;
   onNextTier: () => void;
   onOpenCrate: () => void;
+  /** The easter egg: the Uncommon Crate's legendary dot was clicked and turned into Verity. */
+  onFindVerity: () => void;
 }
 
-function CratesTab({ points, ownedCosmetics, tier, onPrevTier, onNextTier, onOpenCrate }: CratesTabProps) {
+function CratesTab({ points, ownedCosmetics, tier, onPrevTier, onNextTier, onOpenCrate, onFindVerity }: CratesTabProps) {
+  // Easter egg: the Uncommon Crate's legendary dot turns around to show Verity's face
+  const [verityKey, setVerityKey] = useState<number | null>(null);
   const canAfford = points >= tier.cost;
   const tierIndex = CRATE_TIERS.findIndex((t) => t.id === tier.id);
   const [catalogOpen, setCatalogOpen] = useState(false);
@@ -786,7 +800,29 @@ function CratesTab({ points, ownedCosmetics, tier, onPrevTier, onNextTier, onOpe
           <div className="w-full rounded-lg border border-border/50 bg-muted/30 p-3 space-y-1.5 text-xs">
             {rarityCounts.map(({ rarity, total, owned: ownedCount }) => (
               <div key={rarity} className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: RARITY_CONFIG[rarity].color }} />
+                {tier.id === "uncommon" && rarity === "legendary" ? (
+                  // Looks like every other dot; clicking it is the easter egg
+                  <button
+                    type="button"
+                    aria-label={RARITY_CONFIG[rarity].label}
+                    className="relative h-2 w-2 flex-shrink-0 [perspective:200px]"
+                    onClick={() => {
+                      setVerityKey(Date.now());
+                      onFindVerity();
+                    }}
+                  >
+                    <span
+                      key={verityKey ?? "dot"}
+                      className={`verity-flipper absolute top-1/2 left-1/2 z-10 h-10 w-10 ${verityKey ? "verity-flip" : ""}`}
+                      onAnimationEnd={() => setVerityKey(null)}
+                    >
+                      <span className="verity-face rounded-full" style={{ background: RARITY_CONFIG[rarity].color }} />
+                      <img src="/verity.png" alt="" className="verity-face verity-back" />
+                    </span>
+                  </button>
+                ) : (
+                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: RARITY_CONFIG[rarity].color }} />
+                )}
                 <span className="flex-1 text-muted-foreground">{RARITY_CONFIG[rarity].label}</span>
                 <span className="font-mono text-muted-foreground/70 text-[10px]">
                   {ownedCount}/{total}
