@@ -22,8 +22,12 @@ const SET_ACHIEVEMENTS: Record<string, string> = { mttd26: "mad_collector" };
 /** Packs with their own cover artwork (others use the photo of their rarest card). */
 const PACK_ART: Record<string, string> = { mttd26: mttd26Cover };
 
-/** The pack's cover: the photo of its rarest card that has one. */
+/** Packs whose cover is a chosen card's photo, by card id (others use their rarest card's). */
+const PACK_COVER_CARD: Record<string, string> = { ip26: "mttd26-m-rain-yang" };
+
+/** The pack's cover: its chosen card, or else the photo of its rarest card that has one. */
 const coverOf = (pack: Pack) =>
+  pack.cards.find((card) => card.id === PACK_COVER_CARD[pack.id] && card.image_url) ??
   [...pack.cards].filter((card) => card.image_url).sort((a, b) => TCG_RARITIES.indexOf(b.rarity) - TCG_RARITIES.indexOf(a.rarity))[0];
 
 /** ScouTCG's Packs tab: card packs to open, and how much of each set the user has. */
