@@ -428,7 +428,7 @@ export default function Shop({
                       {Object.keys(equipped).length === 0
                         ? "No cosmetics equipped"
                         : Object.entries(equipped)
-                            .map(([_slot, id]) => {
+                            .map(([, id]) => {
                               const item = COSMETICS.find((c) => c.id === id);
                               return item ? item.name : null;
                             })

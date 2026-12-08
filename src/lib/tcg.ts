@@ -50,7 +50,10 @@ export interface TcgCard {
   is_mentor?: boolean;
   team_number: number;
   team_name: string;
+  /** A team or member card's team location. */
   location: string | null;
+  /** An item card's short description, shown on its strip (e.g. "Gamepiece from REBUILT (2026)"). */
+  description?: string | null;
   image_url: string | null;
   /** "logo": image_url is the team's logo (stored with the card), drawn small and centered. */
   image_kind?: "photo" | "logo";

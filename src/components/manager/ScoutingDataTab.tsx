@@ -96,7 +96,7 @@ function SortIcon({ col, sortCol, sortDir }: { col: SortColumn; sortCol: SortCol
     : <ChevronDown className="h-3.5 w-3.5 ml-1" />;
 }
 
-export function ScoutingDataTab({ selectedEvent, events: _events, onSubmissionsChanged }: ScoutingDataTabProps) {
+export function ScoutingDataTab({ selectedEvent, onSubmissionsChanged }: ScoutingDataTabProps) {
   const { toast } = useToast();
   const [submissions, setSubmissions] = useState<SubmissionWithDetails[]>([]);
   const [loading, setLoading] = useState(false);

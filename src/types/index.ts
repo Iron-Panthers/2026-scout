@@ -20,6 +20,9 @@ export interface Profile {
   // Gates access to the internal dev/test tools (mirrors is_manager) —
   // separate from `role`, which is just a display label.
   is_developer: boolean;
+  /** Whether they're clocked in at an event right now, and since when. */
+  clocked_in?: boolean;
+  clocked_in_at?: string | null;
   avatar_url: string | null;
   // Push notifications for new messages (Settings → Notifications → Messages)
   message_notifications?: boolean;

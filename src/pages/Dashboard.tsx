@@ -6,13 +6,8 @@ import {
   ClipboardList,
   Wrench,
   RefreshCw,
-  LogIn,
-  LogOut,
-  Loader2,
   ShoppingBag,
   Sparkles,
-  TrendingUp,
-  Trophy,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -27,8 +22,6 @@ import { getUserPitAssignments, type UserPitAssignment } from "@/lib/pitScouting
 import { supabase } from "@/lib/supabase";
 import DashboardHeader from "@/components/DashboardHeader";
 import UserProfileMenu from "@/components/UserProfileMenu";
-import Shop from "@/pages/Shop";
-import AvatarPage from "@/pages/Avatar";
 import Betting from "@/pages/Betting";
 import Leaderboard from "@/components/Leaderboard";
 import OfflineMatches from "@/components/OfflineMatches";
@@ -39,7 +32,7 @@ import { useRandomSubtitle } from "@/hooks/useRandomSubtitle";
 import { useUrlState } from "@/hooks/useUrlState";
 
 const DASHBOARD_PAGES = ["scout", "shop", "avatar", "betting", "leaderboard"] as const;
-import { SHOP_SUBTITLES, AVATAR_SUBTITLES, BETTING_SUBTITLES } from "@/config/headerSubtitles";
+import { SHOP_SUBTITLES, AVATAR_SUBTITLES } from "@/config/headerSubtitles";
 export { prettifyRole };
 
 interface UserMatch {
@@ -49,7 +42,7 @@ interface UserMatch {
   match: Match;
 }
 
-function SectionHeading({ children, action }) {
+function SectionHeading({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 mb-4">
       <div className="h-px bg-border" />
@@ -63,7 +56,7 @@ function SectionHeading({ children, action }) {
 }
 
 export default function Dashboard() {
-  const { user, profile, getAvatarUrl, refreshProfile, patchProfile } = useAuth();
+  const { user, profile, getAvatarUrl } = useAuth();
   const { devMode } = useDevMode();
   const [matches, setMatches] = useState<UserMatch[]>([]);
   // "matchId:role" -> scouting error (or suspicious data) that prompted this rescout
@@ -79,11 +72,10 @@ export default function Dashboard() {
   // The open tab lives in the address (?page=betting...), so reloading stays on it — and a
   // link like /dashboard?page=betting lands straight on that tab (MatchBetting's back
   // button uses that, since Betting lives here as a tab).
-  const [dashboardPage, setDashboardPage] = useUrlState("page", "scout", DASHBOARD_PAGES);
+  const [dashboardPage] = useUrlState("page", "scout", DASHBOARD_PAGES);
   const [headerActionsEl, setHeaderActionsEl] = useState<HTMLDivElement | null>(null);
   const shopSubtitle = useRandomSubtitle(SHOP_SUBTITLES, [dashboardPage === "shop"]);
   const avatarSubtitle = useRandomSubtitle(AVATAR_SUBTITLES, [dashboardPage === "avatar"]);
-  const bettingSubtitle = useRandomSubtitle(BETTING_SUBTITLES, [dashboardPage === "betting"]);
 
   const navigate = useNavigate();
 

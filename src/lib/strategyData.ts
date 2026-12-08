@@ -20,8 +20,6 @@ export const SCOUTING_DATA_TYPES: Array<{ value: ScoutingDataType; label: string
   { value: "pit", label: "Pit" },
 ];
 
-
-
 /** One quantitative scouting submission, flattened for the quantitative table. */
 export interface QuantRow {
   id: string;

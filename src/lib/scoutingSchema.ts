@@ -226,13 +226,12 @@ export async function resolveEventId(
 }
 
 /**
- * Resolve matchId from event_code, match_number, and role
+ * Resolve matchId from event_code and match_number
  * This is useful when matchId is not available but we have event and match info
  */
 export async function resolveMatchId(
   event_code: string,
-  match_number: number,
-  _role: string
+  match_number: number
 ): Promise<string | null> {
   // First resolve event_code to event_id
   const event_id = await resolveEventId(event_code);

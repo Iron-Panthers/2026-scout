@@ -177,10 +177,9 @@ export function TcgCard({ card, setSize, setCode, width = 220, className = "", a
         {/* The strip under the photo (a Pokémon's species line) */}
         <div className="mx-[0.4em] -mt-[0.05em] rounded-b-[0.3em] bg-gradient-to-r from-amber-200 via-yellow-100 to-amber-200 px-[0.4em] py-[0.08em] text-center text-[0.5em] font-semibold italic text-neutral-700 shadow-sm">
           <span className="block truncate">
-            {/* An item's strip is its short description, kept in `location` (or blank: a space keeps
-                it the same height) */}
+            {/* An item's strip is its short description (or blank: a space keeps it the same height) */}
             {tool
-              ? card.location || "\u00a0"
+              ? card.description || "\u00a0"
               : member
               ? `${card.is_mentor ? "Mentor for" : "Member of"} ${card.location ? `${card.location} · ` : ""}Team ${card.team_number}`
               : card.location

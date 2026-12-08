@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Calendar, Gamepad2, Camera, Mail, Map as MapIcon, MessageCircle, Pencil, Save, ShoppingBag, Sparkles, Trash2, Trophy, X } from "lucide-react";
+import { ArrowLeft, Calendar, Gamepad2, Camera, Mail, Map as MapIcon, MessageCircle, Pencil, Save, Sparkles, Trash2, Trophy, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -36,7 +36,6 @@ import { AddEventsDialog } from "@/components/AddEventsDialog";
 import { useAchievements } from "@/hooks/useAchievements";
 import { getScoutedEvents, type ScoutedEvent } from "@/lib/scoutingHistory";
 import { AchievementsGrid } from "./Achievements";
-import Shop from "./Shop";
 
 export default function AvatarPage({
   embedded = false,
@@ -464,7 +463,7 @@ export default function AvatarPage({
                       {Object.keys(equipped).length === 0
                         ? "No cosmetics equipped"
                         : Object.entries(equipped)
-                            .map(([_slot, id]) => {
+                            .map(([, id]) => {
                               const item = COSMETICS.find((c) => c.id === id);
                               return item ? item.name : null;
                             })

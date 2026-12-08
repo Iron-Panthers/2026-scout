@@ -11,8 +11,8 @@ import { DeckBuilder } from "@/components/tcg/DeckBuilder";
 import { TcgPacksTab } from "@/components/tcg/TcgPacksTab";
 import { getGameProfile } from "@/lib/gameProfiles";
 
-// Play (matches) and the tutorial are switched off for now; TcgPlayTab, TcgMatchScreen and
-// TcgTutorial are kept, ready to be put back as a "play" tab.
+// Play (matches) and the tutorial are switched off for now; their components were removed (see git
+// history to bring them back), and their server functions are still in the database.
 const TABS = ["packs", "decks", "binder"] as const;
 type Tab = (typeof TABS)[number];
 

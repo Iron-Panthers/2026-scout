@@ -18,7 +18,6 @@ import {
 } from "@/components/ui/command";
 import CosmeticAvatar from "@/components/CosmeticAvatar";
 import type { Profile } from "@/types";
-import { Badge } from "@/components/ui/badge";
 
 // Instant dialog content without animations
 function InstantDialogContent({
