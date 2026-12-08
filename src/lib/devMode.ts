@@ -77,6 +77,10 @@ interface DevData {
   sandboxGodPacks?: number;
   /** Which of SANDBOX_GOD_PACK_GRANTS this sandbox has already been given. */
   sandboxGodPackGrants?: string[];
+  /** Secret rares the sandbox is owed: one in each of its next pack openings. */
+  sandboxSecretRares?: number;
+  /** Which of SANDBOX_SECRET_RARE_GRANTS this sandbox has already been given. */
+  sandboxSecretRareGrants?: string[];
   /** Days the app was opened during each seasonal event (event id → "YYYY-MM-DD" days), kept apart from the account's. */
   sandboxSeasonalLogins?: Record<string, string[]>;
   teams: Array<{ team_number: number; nickname: string }>;
@@ -465,6 +469,32 @@ export function devGodPackOwed(userId: string): boolean {
 export function spendDevGodPack(userId: string): void {
   const data = getDevData(userId);
   data.sandboxGodPacks = Math.max(0, (data.sandboxGodPacks ?? 0) - 1);
+  saveDevData(userId, data);
+}
+
+/**
+ * Secret rares handed to every sandbox, once each (by id): add an id here to put a secret rare in
+ * developers' sandboxes' next pack opening.
+ */
+const SANDBOX_SECRET_RARE_GRANTS = ["2026-12-07"];
+
+/** Whether the sandbox's next pack holds a secret rare it's owed (handing out any new grants first). */
+export function devSecretRareOwed(userId: string): boolean {
+  const data = getDevData(userId);
+  const given = data.sandboxSecretRareGrants ?? [];
+  const fresh = SANDBOX_SECRET_RARE_GRANTS.filter((id) => !given.includes(id));
+  if (fresh.length > 0) {
+    data.sandboxSecretRares = (data.sandboxSecretRares ?? 0) + fresh.length;
+    data.sandboxSecretRareGrants = [...given, ...fresh];
+    saveDevData(userId, data);
+  }
+  return (data.sandboxSecretRares ?? 0) > 0;
+}
+
+/** Uses up one secret rare the sandbox was owed (once the pack holding it has been opened). */
+export function spendDevSecretRare(userId: string): void {
+  const data = getDevData(userId);
+  data.sandboxSecretRares = Math.max(0, (data.sandboxSecretRares ?? 0) - 1);
   saveDevData(userId, data);
 }
 
