@@ -80,7 +80,7 @@ export default function ScouTCG() {
 
           <TabsContent value="packs" className="mt-4">
             {user?.id && points != null ? (
-              <TcgPacksTab userId={user.id} points={points} onPointsChange={setPoints} onOpenBinder={() => openTab("binder")} />
+              <TcgPacksTab userId={user.id} points={points} onPointsChange={setPoints} />
             ) : (
               <p className="py-10 text-center text-muted-foreground">Loading packs...</p>
             )}

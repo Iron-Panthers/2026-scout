@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Coins, Eye, Layers, Loader2 } from "lucide-react";
+import { Coins, Eye, Layers, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -7,9 +7,9 @@ import { useToast } from "@/hooks/use-toast";
 import { useDevMode } from "@/contexts/DevModeContext";
 import { unlockAchievement } from "@/lib/achievements";
 import { getBinder, getTcgPacks, openTcgPack, setCodeFor, TCG_RARITIES, TCG_RARITY_LABEL, type PulledCard, type TcgCard, type TcgPack } from "@/lib/tcg";
+import { PACK_ART, packCover } from "./packCovers";
 import { PackOpening, TcgPackArt } from "./PackOpening";
 import { TcgCard as TcgCardView } from "./TcgCard";
-import mttd26Cover from "@/assets/tcg/mttd26-cover.png";
 
 type Pack = TcgPack & { cards: TcgCard[] };
 
@@ -19,29 +19,17 @@ const BULK_PACKS = 10;
 /** The achievement for collecting every card in a set. */
 const SET_ACHIEVEMENTS: Record<string, string> = { mttd26: "mad_collector" };
 
-/** Packs with their own cover artwork (others use the photo of their rarest card). */
-const PACK_ART: Record<string, string> = { mttd26: mttd26Cover };
-
-/** Packs whose cover is a chosen card's photo, by card id (others use their rarest card's). */
-const PACK_COVER_CARD: Record<string, string> = { ip26: "mttd26-m-rain-yang" };
-
-/** The pack's cover: its chosen card, or else the photo of its rarest card that has one. */
-const coverOf = (pack: Pack) =>
-  pack.cards.find((card) => card.id === PACK_COVER_CARD[pack.id] && card.image_url) ??
-  [...pack.cards].filter((card) => card.image_url).sort((a, b) => TCG_RARITIES.indexOf(b.rarity) - TCG_RARITIES.indexOf(a.rarity))[0];
+const coverOf = (pack: Pack) => packCover(pack.id, pack.cards);
 
 /** ScouTCG's Packs tab: card packs to open, and how much of each set the user has. */
 export function TcgPacksTab({
   userId,
   points,
   onPointsChange,
-  onOpenBinder,
 }: {
   userId: string;
   points: number;
   onPointsChange: (points: number) => void;
-  /** Switches to the Binder tab. */
-  onOpenBinder: () => void;
 }) {
   const { toast } = useToast();
   const [packs, setPacks] = useState<Pack[] | null>(null);
@@ -157,10 +145,6 @@ export function TcgPacksTab({
                   >
                     {opening?.id === pack.id && opening.times > 1 ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
                     Open {BULK_PACKS} for {pack.cost * BULK_PACKS} pts
-                  </Button>
-                  <Button variant="outline" className="gap-1.5" onClick={onOpenBinder}>
-                    <BookOpen className="h-4 w-4" />
-                    Card binder
                   </Button>
                   {devMode && (
                     <Button variant="outline" className="gap-1.5" onClick={() => setViewing(pack)}>

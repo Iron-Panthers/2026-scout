@@ -217,9 +217,10 @@ export function TcgCard({ card, setSize, setCode, width = 220, className = "", a
             <span className="truncate uppercase tracking-wide text-neutral-700">{TCG_RARITY_LABEL[card.rarity]}</span>
           </span>
           <span className="shrink-0 tabular-nums text-neutral-700">
-            {/* A secret rare is from its own set, whatever pack it came out of, and doesn't give away how many there are */}
+            {/* A secret rare is from its own set, whatever pack it came out of, and has no number,
+                so it doesn't give away how many there are */}
             {isSecretRare(card)
-              ? `${setCodeFor(card.pack_id)} · ${String(card.number).padStart(3, "0")}`
+              ? setCodeFor(card.pack_id)
               : `${setCode} · ${String(card.number).padStart(3, "0")}/${String(setSize).padStart(3, "0")}`}
           </span>
         </div>

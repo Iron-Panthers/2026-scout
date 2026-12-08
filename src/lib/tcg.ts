@@ -105,14 +105,26 @@ export async function getAllTcgCards(): Promise<TcgCard[]> {
   return (data ?? []) as TcgCard[];
 }
 
-/** Every set's name, by pack id (including packs no longer on sale). */
-export async function getTcgPackNames(): Promise<Record<string, string>> {
-  const { data, error } = await supabase.from("tcg_packs").select("id, name");
+/** A set's name, how many cards its pack holds, and where it's listed, for showing it in a binder. */
+export interface TcgPackInfo {
+  name: string;
+  cardsPerPack: number;
+  sortOrder: number;
+}
+
+/** Every set's details, by pack id (including packs no longer on sale). */
+export async function getTcgPackInfo(): Promise<Record<string, TcgPackInfo>> {
+  const { data, error } = await supabase.from("tcg_packs").select("id, name, cards_per_pack, sort_order");
   if (error) {
     console.error("Error loading card packs:", error);
     return {};
   }
-  return Object.fromEntries(((data ?? []) as Array<{ id: string; name: string }>).map((pack) => [pack.id, pack.name]));
+  return Object.fromEntries(
+    ((data ?? []) as Array<{ id: string; name: string; cards_per_pack: number; sort_order: number }>).map((pack) => [
+      pack.id,
+      { name: pack.name, cardsPerPack: pack.cards_per_pack, sortOrder: pack.sort_order },
+    ])
+  );
 }
 
 /**

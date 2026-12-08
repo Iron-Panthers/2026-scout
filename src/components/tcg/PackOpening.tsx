@@ -8,7 +8,7 @@ import { TcgCard } from "./TcgCard";
  * A pack's wrapper: its name under its cover. `art` is drawn artwork, shown on a white panel;
  * without it, `cover` is a card whose photo fills the middle of the wrapper.
  */
-export function TcgPackArt({ name, cardsPerPack, cover, art, width = 150 }: { name: string; cardsPerPack: number; cover?: Card; art?: string; width?: number }) {
+export function TcgPackArt({ name, cardsPerPack, cover, art, width = 150 }: { name: string; cardsPerPack?: number; cover?: Card; art?: string; width?: number }) {
   return (
     <div
       className="relative overflow-hidden rounded-[0.6em] shadow-xl"
@@ -33,7 +33,9 @@ export function TcgPackArt({ name, cardsPerPack, cover, art, width = 150 }: { na
       </div>
       <div className="absolute inset-x-0 bottom-[8%] px-[0.5em] text-center text-white">
         <span className="block text-[0.95em] font-black leading-tight drop-shadow">{name}</span>
-        <span className="mt-[0.2em] block text-[0.55em] font-semibold uppercase tracking-wide text-white/80">{cardsPerPack} cards</span>
+        {cardsPerPack != null && (
+          <span className="mt-[0.2em] block text-[0.55em] font-semibold uppercase tracking-wide text-white/80">{cardsPerPack} cards</span>
+        )}
       </div>
     </div>
   );
