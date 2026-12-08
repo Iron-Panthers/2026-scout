@@ -75,7 +75,46 @@ const RARE_GLOW: Partial<Record<Card["rarity"], string>> = {
   rare: "rgba(56, 189, 248, 0.55)",
   double_rare: "rgba(192, 132, 252, 0.65)",
   ultra_rare: "rgba(251, 191, 36, 0.75)",
+  secret_rare: "rgba(239, 68, 68, 0.85)",
 };
+
+/** Sparks for a Secret Rare: spread evenly around, each its own distance, size and delay. */
+const SECRET_SPARKS = Array.from({ length: 28 }, (_, i) => {
+  const angle = (i / 28) * Math.PI * 2 + (i % 2 ? 0.11 : 0);
+  const distance = 140 + ((i * 37) % 90);
+  return {
+    x: Math.round(Math.cos(angle) * distance),
+    y: Math.round(Math.sin(angle) * distance),
+    delay: (i % 7) * 0.05,
+    scale: 0.6 + ((i * 13) % 10) / 10,
+    color: i % 3 === 0 ? "#fde68a" : i % 3 === 1 ? "#ef4444" : "#fca5a5",
+  };
+});
+
+/** Red and gold sparks bursting out from behind a Secret Rare as it comes up. */
+function SecretSparks() {
+  return (
+    <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden>
+      {SECRET_SPARKS.map((spark, i) => (
+        <span
+          key={i}
+          className="tcg-secret-spark"
+          style={
+            {
+              "--x": `${spark.x}px`,
+              "--y": `${spark.y}px`,
+              "--d": `${spark.delay}s`,
+              background: spark.color,
+              boxShadow: `0 0 8px 2px ${spark.color}`,
+              width: `${0.6 * spark.scale}rem`,
+              height: `${0.6 * spark.scale}rem`,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
 
 type Stage = "pack" | "tearing" | "sliding" | "reveal" | "result" | "summary";
 
@@ -358,6 +397,7 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
                       aria-hidden
                     />
                   )}
+                  {stage === "reveal" && current.card.rarity === "secret_rare" && <SecretSparks />}
                   <TcgCard card={current.card} setSize={setSize} setCode={setCode} width={cardWidth} />
                   {/* First copy: "New" on the card's top right (hidden under the pack until it's open) */}
                   {current.isNew && stage === "reveal" && (

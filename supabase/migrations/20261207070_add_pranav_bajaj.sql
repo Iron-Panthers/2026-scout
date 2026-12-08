@@ -1,0 +1,22 @@
+-- Pranav Bajaj, a Common member card in the Iron Panthers pack (ip26). No ability for now
+-- (abilities are cleared; see 20261130070).
+
+INSERT INTO tcg_cards (id, pack_id, number, team_number, team_name, location, image_url, rarity, card_kind, ability_name, ability_text, ability, is_mentor)
+VALUES ('ip26-m-pranav-bajaj', 'ip26', 20042, 5026, 'Pranav Bajaj', 'Iron Panthers', '/tcg/members/pranav-bajaj.jpg', 'common', 'member', NULL, NULL, NULL, false)
+ON CONFLICT (id) DO NOTHING;
+
+-- Renumber the set (Commons first; within a rarity, team cards, member cards, mentor cards, then
+-- items); card ids stay
+UPDATE tcg_cards SET number = number + 100000 WHERE number < 100000;
+UPDATE tcg_cards c
+SET number = r.n
+FROM (
+  SELECT id,
+    ROW_NUMBER() OVER (
+      PARTITION BY pack_id
+      ORDER BY array_position(ARRAY['common', 'uncommon', 'rare', 'double_rare', 'ultra_rare'], rarity),
+        array_position(ARRAY['team', 'member', 'tool'], card_kind), is_mentor, team_number, team_name
+    ) AS n
+  FROM tcg_cards
+) r
+WHERE c.id = r.id;

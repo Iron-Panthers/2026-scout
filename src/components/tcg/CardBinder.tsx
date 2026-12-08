@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useDevMode } from "@/contexts/DevModeContext";
-import { getAllTcgCards, getBinder, getTcgPackNames, setCodeFor, TCG_RARITIES, type TcgCard as Card } from "@/lib/tcg";
+import { getAllTcgCards, getBinder, getTcgPackNames, SECRET_PACK_ID, setCodeFor, TCG_RARITIES, type TcgCard as Card } from "@/lib/tcg";
 import { TcgCard } from "./TcgCard";
 
 /** Every TCG card a user has pulled, set by set, with a count pill on duplicates. */
@@ -23,18 +23,25 @@ export function CardBinder({ userId, isOwn }: { userId: string; isOwn: boolean }
     };
   }, [userId, sandbox]);
 
-  // Each set's cards, and how many are in it (for "12/34")
+  // Each set's cards, and how many are in it (for "12/34"). Secret rares are their own set, last,
+  // showing only the ones collected (and nothing at all until one is), with no total
   const sets = useMemo(() => {
     if (!loaded) return [];
     const byPack = new Map<string, Card[]>();
-    for (const card of loaded.cards) byPack.set(card.pack_id, [...(byPack.get(card.pack_id) ?? []), card]);
-    return [...byPack.entries()].map(([packId, cards]) => ({
-      packId,
-      size: cards.length,
-      // Every card in the set, Common through Legendary, then by number within a rarity
-      cards: [...cards].sort((a, b) => TCG_RARITIES.indexOf(a.rarity) - TCG_RARITIES.indexOf(b.rarity) || a.number - b.number),
-      collected: cards.filter((card) => loaded.counts.has(card.id)).length,
-    }));
+    for (const card of loaded.cards) {
+      if (card.pack_id === SECRET_PACK_ID && !loaded.counts.has(card.id)) continue;
+      byPack.set(card.pack_id, [...(byPack.get(card.pack_id) ?? []), card]);
+    }
+    return [...byPack.entries()]
+      .map(([packId, cards]) => ({
+        packId,
+        secret: packId === SECRET_PACK_ID,
+        size: cards.length,
+        // Every card in the set, Common through Legendary, then by number within a rarity
+        cards: [...cards].sort((a, b) => TCG_RARITIES.indexOf(a.rarity) - TCG_RARITIES.indexOf(b.rarity) || a.number - b.number),
+        collected: cards.filter((card) => loaded.counts.has(card.id)).length,
+      }))
+      .sort((a, b) => Number(a.secret) - Number(b.secret));
   }, [loaded]);
 
   if (!loaded || loaded.for !== loadKey) {
@@ -54,7 +61,7 @@ export function CardBinder({ userId, isOwn }: { userId: string; isOwn: boolean }
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="font-semibold">{loaded.packNames[set.packId] ?? setCodeFor(set.packId)}</h3>
               <span className="text-sm tabular-nums text-muted-foreground">
-                {set.collected}/{set.size} collected
+                {set.secret ? `${set.collected} found` : `${set.collected}/${set.size} collected`}
               </span>
             </div>
             <div className="flex flex-wrap justify-center gap-3 sm:justify-start">

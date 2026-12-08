@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Battery, BatteryFull, ImageOff } from "lucide-react";
 import { CURRENT_YEAR, getTeamLogo } from "@/lib/blueAlliance";
-import { TCG_RARITY_LABEL, type TcgCard as Card, type TcgRarity } from "@/lib/tcg";
+import { isSecretRare, setCodeFor, TCG_RARITY_LABEL, type TcgCard as Card, type TcgRarity } from "@/lib/tcg";
 
 /**
  * The team's FIRST logo from The Blue Alliance, for a card with no photo (none in the pit or on
@@ -29,9 +29,10 @@ const RARITY_STYLE: Record<TcgRarity, { symbol: string; symbolClass: string; pan
   rare: { symbol: "★", symbolClass: "text-neutral-800", panel: "from-sky-50 via-sky-100 to-sky-200", frame: "border-sky-500" },
   double_rare: { symbol: "★★", symbolClass: "text-neutral-900", panel: "from-violet-50 via-violet-100 to-fuchsia-200", frame: "border-violet-500" },
   ultra_rare: { symbol: "★★", symbolClass: "tcg-silver-text", panel: "from-amber-50 via-yellow-100 to-amber-300", frame: "border-amber-500" },
+  secret_rare: { symbol: "✦", symbolClass: "text-red-600", panel: "from-red-50 via-rose-100 to-red-300", frame: "border-red-600" },
 };
 
-const HOLO: TcgRarity[] = ["double_rare", "ultra_rare"];
+const HOLO: TcgRarity[] = ["double_rare", "ultra_rare", "secret_rare"];
 
 interface TcgCardProps {
   card: Card;
@@ -117,7 +118,9 @@ export function TcgCard({ card, setSize, setCode, width = 220, className = "", a
   return (
     <div
       className={`relative select-none rounded-[0.9em] p-[0.55em] shadow-lg ${
-        card.rarity === "ultra_rare"
+        card.rarity === "secret_rare"
+          ? "tcg-secret-border"
+          : card.rarity === "ultra_rare"
           ? "tcg-gold-border"
           : card.rarity === "double_rare"
             ? "tcg-silver-border"
@@ -213,7 +216,10 @@ export function TcgCard({ card, setSize, setCode, width = 220, className = "", a
             <span className="truncate uppercase tracking-wide text-neutral-700">{TCG_RARITY_LABEL[card.rarity]}</span>
           </span>
           <span className="shrink-0 tabular-nums text-neutral-700">
-            {setCode} · {String(card.number).padStart(3, "0")}/{String(setSize).padStart(3, "0")}
+            {/* A secret rare is from its own set, whatever pack it came out of, and doesn't give away how many there are */}
+            {isSecretRare(card)
+              ? `${setCodeFor(card.pack_id)} · ${String(card.number).padStart(3, "0")}`
+              : `${setCode} · ${String(card.number).padStart(3, "0")}/${String(setSize).padStart(3, "0")}`}
           </span>
         </div>
       </div>

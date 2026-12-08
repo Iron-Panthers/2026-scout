@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase";
 import { devGodPackOwed, getDevTcgBinder, isDevModeActive, openDevTcgPack, spendDevGodPack } from "@/lib/devMode";
 
 /** Card rarities, most common first. */
-export const TCG_RARITIES = ["common", "uncommon", "rare", "double_rare", "ultra_rare"] as const;
+export const TCG_RARITIES = ["common", "uncommon", "rare", "double_rare", "ultra_rare", "secret_rare"] as const;
 export type TcgRarity = (typeof TCG_RARITIES)[number];
 
 export const TCG_RARITY_LABEL: Record<TcgRarity, string> = {
@@ -12,7 +12,15 @@ export const TCG_RARITY_LABEL: Record<TcgRarity, string> = {
   // Stored as double_rare / ultra_rare; shown as Epic and Legendary
   double_rare: "Epic",
   ultra_rare: "Legendary",
+  secret_rare: "Secret Rare",
 };
+
+/**
+ * Secret rares are their own set (the "secret" pack, never on sale): any pack can pull one, and
+ * the binder keeps them hidden until they're collected.
+ */
+export const SECRET_PACK_ID = "secret";
+export const isSecretRare = (card: { rarity: TcgRarity }) => card.rarity === "secret_rare";
 
 /** "MTTD 26" for the pack "mttd26": a short set code for the card's bottom line. */
 export function setCodeFor(packId: string): string {
@@ -65,8 +73,11 @@ export interface PulledCard {
   isNew: boolean;
 }
 
-/** The packs on sale, with every card in each one's set. */
-export async function getTcgPacks(): Promise<Array<TcgPack & { cards: TcgCard[] }>> {
+/**
+ * The packs on sale, with every card in each one's set, and the secret rares any of them can pull
+ * (`secretCards`; not part of the set).
+ */
+export async function getTcgPacks(): Promise<Array<TcgPack & { cards: TcgCard[]; secretCards: TcgCard[] }>> {
   const [{ data: packs, error: packError }, { data: cards, error: cardError }] = await Promise.all([
     // Not the odds: players can't read them (open_tcg_pack rolls on the server)
     supabase.from("tcg_packs").select("id, name, cost, cards_per_pack").eq("active", true).order("sort_order"),
@@ -76,9 +87,11 @@ export async function getTcgPacks(): Promise<Array<TcgPack & { cards: TcgCard[] 
     console.error("Error loading card packs:", packError ?? cardError);
     return [];
   }
+  const secretCards = ((cards ?? []) as TcgCard[]).filter(isSecretRare);
   return ((packs ?? []) as TcgPack[]).map((pack) => ({
     ...pack,
     cards: ((cards ?? []) as TcgCard[]).filter((card) => card.pack_id === pack.id),
+    secretCards,
   }));
 }
 
@@ -119,12 +132,19 @@ export async function getBinder(userId: string, sandbox = false): Promise<Map<st
 /** A pack's (hidden) odds: each rarity's share per card, and its chance of being a god pack. */
 type PackOdds = Partial<Record<TcgRarity, number>> & { god_pack?: number; god_pack_odds?: Partial<Record<TcgRarity, number>> };
 
-/** A random card from the set, by the pack's odds (as open_tcg_pack rolls on the server). */
-function rollCard(pack: TcgPack & { cards: TcgCard[] }, odds: Partial<Record<TcgRarity, number>>, godPack = false): TcgCard {
+/**
+ * A random card from the set, by the pack's odds (as open_tcg_pack rolls on the server); a Secret
+ * Rare is any secret rare, from the secret set.
+ */
+function rollCard(
+  pack: TcgPack & { cards: TcgCard[]; secretCards?: TcgCard[] },
+  odds: Partial<Record<TcgRarity, number>>,
+  godPack = false
+): TcgCard {
   const roll = Math.random();
   let upTo = 0;
   const rarity = TCG_RARITIES.find((tier) => roll < (upTo += odds[tier] ?? 0)) ?? (godPack ? "double_rare" : "common");
-  const pool = pack.cards.filter((card) => card.rarity === rarity);
+  const pool = rarity === "secret_rare" ? (pack.secretCards ?? []) : pack.cards.filter((card) => card.rarity === rarity);
   const fallback = godPack ? pack.cards.filter((card) => card.rarity === "double_rare" || card.rarity === "ultra_rare") : pack.cards;
   const from = pool.length > 0 ? pool : fallback.length > 0 ? fallback : pack.cards;
   return from[Math.floor(Math.random() * from.length)];
@@ -135,7 +155,7 @@ function rollCard(pack: TcgPack & { cards: TcgCard[] }, odds: Partial<Record<Tcg
  * mode it's the sandbox's points and binder (`userId`), never the account's.
  */
 export async function openTcgPack(
-  pack: TcgPack & { cards: TcgCard[] },
+  pack: TcgPack & { cards: TcgCard[]; secretCards?: TcgCard[] },
   userId: string
 ): Promise<{ points: number; pulled: PulledCard[]; godPack: boolean }> {
   if (isDevModeActive()) {
@@ -159,7 +179,7 @@ export async function openTcgPack(
   const { data, error } = await supabase.rpc("open_tcg_pack", { p_pack_id: pack.id });
   if (error) throw error;
   const result = data as { points: number; cards: Array<{ card_id: string; is_new: boolean }>; god_pack?: boolean };
-  const byId = new Map(pack.cards.map((card) => [card.id, card]));
+  const byId = new Map([...pack.cards, ...(pack.secretCards ?? [])].map((card) => [card.id, card]));
   return {
     points: result.points,
     godPack: !!result.god_pack,
