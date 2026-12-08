@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { devGodPackOwed, getDevTcgBinder, isDevModeActive, openDevTcgPack, spendDevGodPack } from "@/lib/devMode";
+import { devGodPackOwed, devSecretRareOwed, getDevTcgBinder, isDevModeActive, openDevTcgPack, spendDevGodPack, spendDevSecretRare } from "@/lib/devMode";
 
 /** Card rarities, most common first. */
 export const TCG_RARITIES = ["common", "uncommon", "rare", "double_rare", "ultra_rare", "secret_rare"] as const;
@@ -133,8 +133,8 @@ export async function getBinder(userId: string, sandbox = false): Promise<Map<st
 type PackOdds = Partial<Record<TcgRarity, number>> & { god_pack?: number; god_pack_odds?: Partial<Record<TcgRarity, number>> };
 
 /**
- * A random card from the set, by the pack's odds (as open_tcg_pack rolls on the server); a Secret
- * Rare is any secret rare, from the secret set.
+ * A random card from the set, by the pack's odds (as open_tcg_pack rolls on the server). Never a
+ * secret rare: those only come as an extra card on the end (see openTcgPack).
  */
 function rollCard(
   pack: TcgPack & { cards: TcgCard[]; secretCards?: TcgCard[] },
@@ -143,8 +143,10 @@ function rollCard(
 ): TcgCard {
   const roll = Math.random();
   let upTo = 0;
-  const rarity = TCG_RARITIES.find((tier) => roll < (upTo += odds[tier] ?? 0)) ?? (godPack ? "double_rare" : "common");
-  const pool = rarity === "secret_rare" ? (pack.secretCards ?? []) : pack.cards.filter((card) => card.rarity === rarity);
+  const rarity =
+    TCG_RARITIES.filter((tier) => tier !== "secret_rare").find((tier) => roll < (upTo += odds[tier] ?? 0)) ??
+    (godPack ? "double_rare" : "common");
+  const pool = pack.cards.filter((card) => card.rarity === rarity);
   const fallback = godPack ? pack.cards.filter((card) => card.rarity === "double_rare" || card.rarity === "ultra_rare") : pack.cards;
   const from = pool.length > 0 ? pool : fallback.length > 0 ? fallback : pack.cards;
   return from[Math.floor(Math.random() * from.length)];
@@ -170,9 +172,16 @@ export async function openTcgPack(
     const godPack = owed || (!!packOdds.god_pack_odds && Math.random() < (packOdds.god_pack ?? 0));
     const cardOdds = godPack ? packOdds.god_pack_odds! : packOdds;
     const cards = Array.from({ length: pack.cards_per_pack }, () => rollCard(pack, cardOdds, godPack));
+    // Then, by its own chance (or because the sandbox is owed one), an extra card on the end: a secret rare
+    const secrets = pack.secretCards ?? [];
+    const secretOwed = secrets.length > 0 && devSecretRareOwed(userId);
+    if (secrets.length > 0 && (secretOwed || Math.random() < (cardOdds.secret_rare ?? 0))) {
+      cards.push(secrets[Math.floor(Math.random() * secrets.length)]);
+    }
     const result = openDevTcgPack(userId, pack.cost, cards.map((card) => card.id));
     if ("error" in result) throw new Error(result.error);
     if (owed) spendDevGodPack(userId);
+    if (secretOwed) spendDevSecretRare(userId);
     return { points: result.points, pulled: cards.map((card, i) => ({ card, isNew: result.isNew[i] })), godPack };
   }
 

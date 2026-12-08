@@ -116,6 +116,20 @@ function SecretSparks() {
   );
 }
 
+/**
+ * Whether a press at (x, y) can start cutting the pack: near its top left corner (the left third,
+ * down to a little under the tear line), with some slack just outside its edges for fingers.
+ */
+function startsCut(pack: DOMRect, x: number, y: number): boolean {
+  const slack = 24;
+  return (
+    x >= pack.left - slack &&
+    x <= pack.left + pack.width * 0.35 &&
+    y >= pack.top - slack &&
+    y <= pack.top + pack.height * 0.2
+  );
+}
+
 type Stage = "pack" | "tearing" | "sliding" | "reveal" | "result" | "summary";
 
 interface PackOpeningProps {
@@ -133,7 +147,8 @@ interface PackOpeningProps {
 }
 
 /**
- * Opening packs: swipe across the top of a pack to cut it open (a tap won't), and it drops away
+ * Opening packs: from its top left corner, swipe right across the top of a pack to cut it open (a
+ * tap, or a swipe starting anywhere else, won't), and it drops away
  * to uncover its cards. Swipe each card off to the side to see the next (rarest last, as in a
  * real pack), then the pack's cards are shown together. Opening several, the packs appear one
  * at a time: tap on from one pack's cards and the next appears to be cut; after the last, every card pulled
@@ -156,6 +171,8 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
   // The cut: how far along the top the tear has got (0–1), and the finger doing it
   const [peel, setPeel] = useState(0);
   const cut = useRef<{ x: number } | null>(null);
+  // The pack itself, to tell where on it a cut starts
+  const packRef = useRef<HTMLDivElement>(null);
   const [cutting, setCutting] = useState(false);
   // The top card: being dragged sideways, then sliding off one way or the other
   const [dragX, setDragX] = useState(0);
@@ -241,9 +258,12 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
     else setStage("summary");
   };
 
-  // One finger (or mouse) on the pack or the card: cutting the pack, or swiping the card
+  // One finger (or mouse) on the pack or the card: cutting the pack, or swiping the card. A cut
+  // only starts near the pack's top left corner, where the tear begins
   const pointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (stage === "pack") {
+      const rect = packRef.current?.getBoundingClientRect();
+      if (!rect || !startsCut(rect, e.clientX, e.clientY)) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       cut.current = { x: e.clientX };
       setCutting(true);
@@ -255,8 +275,8 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
   };
   const pointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (cut.current) {
-      // The tear follows the finger across, whichever way it goes
-      const dx = Math.abs(e.clientX - cut.current.x);
+      // The tear follows the finger rightward across the top (moving back left doesn't undo it)
+      const dx = Math.max(0, e.clientX - cut.current.x);
       const along = Math.min(1, dx / (packWidth * 0.85));
       setPeel((prev) => Math.max(prev, along));
       if (along >= 1) {
@@ -418,7 +438,7 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
                 {/* Keyed by pack, so each one appears in turn */}
                 <div className="tcg-pack-in">
                   {/* It bobs gently while it waits to be cut */}
-                  <div className={`relative ${stage === "pack" && peel === 0 && !cutting ? "tcg-pack-idle" : ""}`}>
+                  <div ref={packRef} className={`relative ${stage === "pack" && peel === 0 && !cutting ? "tcg-pack-idle" : ""}`}>
                     <div
                       style={{
                         clipPath: PACK_BODY,
