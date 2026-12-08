@@ -1016,6 +1016,12 @@ html {
   background-size: 300% 300%;
   animation: tcg-holo-sweep 6s ease-in-out infinite;
 }
+/* Secret Rare cards: a deep red border with a bright sheen sweeping across it */
+.tcg-secret-border {
+  background: linear-gradient(135deg, #7f1d1d, #ef4444, #fecaca, #dc2626, #450a0a, #f87171, #7f1d1d);
+  background-size: 300% 300%;
+  animation: tcg-holo-sweep 5s ease-in-out infinite;
+}
 /* The Legendary symbol's silver stars */
 .tcg-silver-text {
   background: linear-gradient(180deg, #f8fafc, #94a3b8 55%, #e2e8f0);
@@ -1031,7 +1037,7 @@ html {
     linear-gradient(160deg, #1e3a8a, #0f172a 60%, #7f1d1d);
 }
 @media (prefers-reduced-motion: reduce) {
-  .tcg-holo, .tcg-gold-border, .tcg-silver-border { animation: none; }
+  .tcg-holo, .tcg-gold-border, .tcg-silver-border, .tcg-secret-border { animation: none; }
 }
 /* A "New" pill growing out to its size, with a little overshoot */
 .tcg-pop {
@@ -1186,4 +1192,26 @@ html {
     0% { transform: translate(-50%, -50%) scale(0.2) rotateY(180deg); }
     100% { transform: translate(-50%, -50%) scale(0.2) rotateY(0deg); }
   }
+}
+
+/* A Secret Rare coming up in a pack: red and gold sparks bursting out from behind the card, then
+   fading. Each spark's direction, distance and delay are set inline (--x, --y, --d). */
+.tcg-secret-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin: -0.3rem 0 0 -0.3rem;
+  border-radius: 9999px;
+  opacity: 0;
+  animation: tcg-secret-spark 1.4s cubic-bezier(0.15, 0.7, 0.3, 1) var(--d, 0s) both;
+}
+@keyframes tcg-secret-spark {
+  0% { transform: translate(0, 0) scale(0.4); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translate(var(--x), var(--y)) scale(1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-secret-spark { display: none; }
 }
