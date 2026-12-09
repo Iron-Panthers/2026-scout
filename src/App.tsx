@@ -24,6 +24,7 @@ import MatchBetting from "./pages/MatchBetting";
 import Shop from "./pages/Shop";
 import AvatarPage from "./pages/Avatar";
 import ScouTCG from "./pages/ScouTCG";
+import TcgCardPage from "./pages/TcgCardPage";
 import { Toaster } from "./components/ui/toaster";
 import AchievementToaster from "./components/AchievementToaster";
 import SeasonalEventAwards from "./components/SeasonalEventAwards";
@@ -203,6 +204,15 @@ function App() {
               element={
                 <ProtectedRoute>
                   <ScouTCG />
+                </ProtectedRoute>
+              }
+            />
+            {/* One ScouTCG card from the binder: turn it in 3D, exchange or upgrade it */}
+            <Route
+              path="/scoutcg/card/:cardId"
+              element={
+                <ProtectedRoute>
+                  <TcgCardPage />
                 </ProtectedRoute>
               }
             />

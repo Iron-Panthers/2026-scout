@@ -73,6 +73,12 @@ interface DevData {
   sandboxTcgCards?: Record<string, number>;
   /** ScouTCG decks built in the sandbox (from the sandbox's cards), kept apart from the account's. */
   sandboxTcgDecks?: Array<{ id: string; name: string; card_ids: string[]; updated_at: string }>;
+  /** Effects unlocked on the sandbox's cards (card id → how many, in TCG_CARD_EFFECTS order). */
+  sandboxTcgEffects?: Record<string, number>;
+  /** The effect equipped on each sandbox card (card id → effect id), of those unlocked. */
+  sandboxTcgEquipped?: Record<string, string>;
+  /** The day (YYYY-MM-DD, Pacific) the sandbox last opened its free daily pack. */
+  sandboxLastFreeTcgPack?: string;
   /** God packs the sandbox is owed: its next pack openings are god packs, one each. */
   sandboxGodPacks?: number;
   /** Which of SANDBOX_GOD_PACK_GRANTS this sandbox has already been given. */
@@ -428,9 +434,15 @@ export function getDevTcgBinder(userId: string): Record<string, number> {
 export function openDevTcgPack(
   userId: string,
   cost: number,
-  cardIds: string[]
+  cardIds: string[],
+  free = false
 ): { points: number; isNew: boolean[] } | { error: string } {
   const data = getDevData(userId);
+  if (free) {
+    if (!devFreeTcgPackAvailable(userId)) return { error: "You've already opened today's free pack. Come back tomorrow!" };
+    data.sandboxLastFreeTcgPack = freeTcgPackDay();
+    cost = 0;
+  }
   if (data.gameProfile.points < cost) {
     return { error: `Not enough points. You need ${cost} but have ${data.gameProfile.points}.` };
   }
@@ -444,6 +456,88 @@ export function openDevTcgPack(
   data.gameProfile = { ...data.gameProfile, points: data.gameProfile.points - cost, updated_at: new Date().toISOString() };
   saveDevData(userId, data);
   return { points: data.gameProfile.points, isNew };
+}
+
+/** How many effects each of the sandbox's cards has unlocked (card id → level). */
+export function getDevTcgEffects(userId: string): Record<string, number> {
+  return getDevData(userId).sandboxTcgEffects ?? {};
+}
+
+/** The effect equipped on each sandbox card (card id → effect id). */
+export function getDevTcgEquipped(userId: string): Record<string, string> {
+  return getDevData(userId).sandboxTcgEquipped ?? {};
+}
+
+/** Equips one of a sandbox card's unlocked effects. */
+export function equipDevTcgEffect(userId: string, cardId: string, effectId: string): void {
+  const data = getDevData(userId);
+  data.sandboxTcgEquipped = { ...(data.sandboxTcgEquipped ?? {}), [cardId]: effectId };
+  saveDevData(userId, data);
+}
+
+/** Exchanges copies of a sandbox card for the sandbox's points (as exchange_tcg_cards does). */
+export function exchangeDevTcgCards(
+  userId: string,
+  cardId: string,
+  amount: number,
+  valueEach: number
+): { points: number; count: number } | { error: string } {
+  const data = getDevData(userId);
+  const binder = { ...(data.sandboxTcgCards ?? {}) };
+  const have = binder[cardId] ?? 0;
+  if (amount < 1) return { error: "Pick how many to exchange" };
+  if (have < amount) return { error: `You only have ${have} of that card` };
+  if (have === amount) {
+    delete binder[cardId];
+    const effects = { ...(data.sandboxTcgEffects ?? {}) };
+    delete effects[cardId];
+    data.sandboxTcgEffects = effects;
+    const equipped = { ...(data.sandboxTcgEquipped ?? {}) };
+    delete equipped[cardId];
+    data.sandboxTcgEquipped = equipped;
+  } else {
+    binder[cardId] = have - amount;
+  }
+  data.sandboxTcgCards = binder;
+  data.gameProfile = { ...data.gameProfile, points: data.gameProfile.points + valueEach * amount, updated_at: new Date().toISOString() };
+  saveDevData(userId, data);
+  return { points: data.gameProfile.points, count: have - amount };
+}
+
+/** Spends 5 duplicates of a sandbox card on its next effect (as upgrade_tcg_card does). */
+export function upgradeDevTcgCard(
+  userId: string,
+  cardId: string,
+  cost: number,
+  effectIds: readonly string[]
+): { count: number; level: number } | { error: string } {
+  const maxLevel = effectIds.length;
+  const data = getDevData(userId);
+  const binder = { ...(data.sandboxTcgCards ?? {}) };
+  const effects = { ...(data.sandboxTcgEffects ?? {}) };
+  const have = binder[cardId] ?? 0;
+  const level = effects[cardId] ?? 0;
+  if (have === 0) return { error: "You don't have that card" };
+  if (level >= maxLevel) return { error: "That card has every effect already" };
+  if (have - 1 < cost) return { error: `You need ${cost} duplicates to upgrade (you have ${have - 1})` };
+  binder[cardId] = have - cost;
+  effects[cardId] = level + 1;
+  data.sandboxTcgCards = binder;
+  data.sandboxTcgEffects = effects;
+  // The new effect is equipped
+  data.sandboxTcgEquipped = { ...(data.sandboxTcgEquipped ?? {}), [cardId]: effectIds[level] };
+  saveDevData(userId, data);
+  return { count: binder[cardId], level: effects[cardId] };
+}
+
+/** Today, as the free daily pack counts days (midnight to midnight, Pacific time, as on the server). */
+export function freeTcgPackDay(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
+}
+
+/** Whether the sandbox still has today's free pack. */
+export function devFreeTcgPackAvailable(userId: string): boolean {
+  return getDevData(userId).sandboxLastFreeTcgPack !== freeTcgPackDay();
 }
 
 /**

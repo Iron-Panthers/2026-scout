@@ -163,6 +163,26 @@ interface PackOpeningProps {
 export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCode, pulled, godPacks, onClose }: PackOpeningProps) {
   // Stable sort keeps the pull order within a rarity
   const [packs] = useState(() => pulled.map((pack) => [...pack].sort((a, b) => rarityIndex(a.card) - rarityIndex(b.card))));
+  // Every pulled card's picture, loaded (and decoded) up front, so cards don't flicker in as they
+  // come up; fast-forward waits for them
+  const [imagesReady, setImagesReady] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    const urls = [...new Set(packs.flat().map((pull) => pull.card.image_url).filter((url): url is string => !!url))];
+    Promise.all(
+      urls.map((url) => {
+        const image = new Image();
+        image.src = url;
+        // One that fails to load just shows as it would have; it doesn't hold the rest up
+        return image.decode().catch(() => undefined);
+      })
+    ).then(() => {
+      if (!cancelled) setImagesReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [packs]);
   const multi = packs.length > 1;
   const [packIndex, setPackIndex] = useState(0);
   const cards = packs[packIndex] ?? [];
@@ -184,6 +204,18 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
   // Fast-forward, while it's held
   const [fast, setFast] = useState(false);
   const fastRef = useRef(false);
+
+  // The page behind stays put while packs are being opened (it can't scroll under the overlay)
+  useEffect(() => {
+    const { documentElement: html, body } = document;
+    const before = { html: html.style.overflow, body: body.style.overflow };
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = before.html;
+      body.style.overflow = before.body;
+    };
+  }, []);
 
   const timers = useRef<number[]>([]);
   const peelFrame = useRef<number | null>(null);
@@ -312,6 +344,7 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
 
   // Fast-forward: while it's held, each step happens by itself
   const autoStep = useEffectEvent(() => {
+    if (!imagesReady) return;
     if (stage === "pack" && !cutting) finishCut(peel);
     else if (stage === "reveal" && !leaving && !swiping) flyCard(-1);
     else if (stage === "result" && multi) continueOn();
@@ -320,7 +353,7 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
     if (!fast) return;
     const timer = window.setTimeout(() => autoStep(), stage === "result" ? FAST_STEP_MS * 3 : FAST_STEP_MS);
     return () => window.clearTimeout(timer);
-  }, [fast, stage, index, packIndex, leaving]);
+  }, [fast, stage, index, packIndex, leaving, imagesReady]);
   const holdFast = (held: boolean) => {
     fastRef.current = held;
     setFast(held);
@@ -357,8 +390,10 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex select-none flex-col items-center gap-5 bg-black/85 p-4 backdrop-blur-sm ${
-        stage === "summary" ? "justify-start overflow-y-auto" : "justify-center overflow-hidden"
+      className={`fixed inset-0 z-50 flex select-none flex-col items-center gap-5 overscroll-contain bg-black/85 p-4 backdrop-blur-sm ${
+        // Only the final list of every card pulled scrolls (inside the overlay); before that,
+        // scroll gestures do nothing
+        stage === "summary" ? "justify-start overflow-y-auto" : "touch-none justify-center overflow-hidden"
       }`}
       onClick={stage === "result" && multi ? continueOn : undefined}
       role="dialog"

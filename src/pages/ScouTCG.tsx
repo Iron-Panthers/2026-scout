@@ -50,9 +50,9 @@ export default function ScouTCG() {
       <div className="mx-auto max-w-6xl space-y-5 px-4 py-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="sm" className="gap-2 px-2" onClick={() => navigate("/profile?view=games")}>
+            <Button variant="outline" size="sm" className="gap-1.5 rounded-md hover:border-secondary hover:bg-secondary hover:text-secondary-foreground" onClick={() => navigate("/profile?view=games")}>
               <ArrowLeft className="h-4 w-4" />
-              Back
+              Games
             </Button>
             <div className="flex items-center gap-2">
               <Layers className="h-6 w-6 text-primary" />

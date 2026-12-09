@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Layers, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -11,7 +12,7 @@ import { TcgCard } from "./TcgCard";
 /** Every TCG card a user has pulled, set by set, with a count pill on duplicates. */
 export function CardBinder({ userId, isOwn }: { userId: string; isOwn: boolean }) {
   const [loaded, setLoaded] = useState<{ for: string; cards: Card[]; counts: Map<string, number>; packs: Record<string, TcgPackInfo> } | null>(null);
-  const [zoomed, setZoomed] = useState<Card | null>(null);
+  const navigate = useNavigate();
   // The one set shown (null: every set), picked from the pack select
   const [packFilter, setPackFilter] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -63,7 +64,8 @@ export function CardBinder({ userId, isOwn }: { userId: string; isOwn: boolean }
     return <p className="py-10 text-center text-muted-foreground">No card sets yet.</p>;
   }
 
-  const setSizeOf = (card: Card) => sets.find((set) => set.packId === card.pack_id)?.size ?? 0;
+  // A card opens on its own page (someone else's, to look at only)
+  const openCard = (card: Card) => navigate(`/scoutcg/card/${encodeURIComponent(card.id)}${isOwn ? "" : `?user=${encodeURIComponent(userId)}`}`);
   const nameOf = (packId: string) => loaded.packs[packId]?.name ?? setCodeFor(packId);
   // A set picked before isn't one this binder has (e.g. another person's): every set again
   const shownSet = packFilter && sets.some((set) => set.packId === packFilter) ? packFilter : null;
@@ -112,7 +114,7 @@ export function CardBinder({ userId, isOwn }: { userId: string; isOwn: boolean }
                   );
                 }
                 return (
-                  <button key={card.id} type="button" className="relative transition-transform hover:-translate-y-1" onClick={() => setZoomed(card)}>
+                  <button key={card.id} type="button" className="relative transition-transform hover:-translate-y-1" onClick={() => openCard(card)}>
                     <TcgCard card={card} setSize={set.size} setCode={setCodeFor(set.packId)} width={150} />
                     {count > 1 && (
                       <span className="absolute -bottom-1.5 -right-1.5 rounded-full bg-primary px-2 py-0.5 text-xs font-bold tabular-nums text-primary-foreground shadow-md ring-2 ring-background">
@@ -164,21 +166,6 @@ export function CardBinder({ userId, isOwn }: { userId: string; isOwn: boolean }
               </button>
             ))}
           </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={!!zoomed} onOpenChange={(open) => !open && setZoomed(null)}>
-        {/* No close button: tapping outside the card (or Escape) closes it */}
-        <DialogContent showCloseButton={false} className="w-auto max-w-none border-none bg-transparent p-0 shadow-none">
-          <DialogTitle className="sr-only">{zoomed?.team_name}</DialogTitle>
-          {zoomed && (
-            <TcgCard
-              card={zoomed}
-              setSize={setSizeOf(zoomed)}
-              setCode={setCodeFor(zoomed.pack_id)}
-              width={Math.min(320, typeof window === "undefined" ? 320 : window.innerWidth - 48)}
-            />
-          )}
         </DialogContent>
       </Dialog>
     </div>
