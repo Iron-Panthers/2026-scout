@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Minus, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, Loader2, Minus, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,7 @@ import {
   type TcgDeck,
 } from "@/lib/scoutcg";
 import { TcgCard } from "./TcgCard";
+import { CardEffectsScreen } from "./UpgradeScreen";
 
 /** The deck being edited: a saved one (with its id) or a new one. */
 interface Draft {
@@ -46,6 +47,8 @@ export function DeckBuilder({ userId }: { userId: string }) {
   const [saving, setSaving] = useState(false);
   // The card pulled up by pressing and holding it, and the hold in progress
   const [viewing, setViewing] = useState<Card_ | null>(null);
+  // A card in the deck held to give it an effect (the full-screen effects page)
+  const [upgrading, setUpgrading] = useState<Card_ | null>(null);
   const hold = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null);
   const loadKey = `${userId}:${devMode}`;
 
@@ -179,12 +182,14 @@ export function DeckBuilder({ userId }: { userId: string }) {
     return null;
   }
 
-  // Press and hold a card to pull it up; moving (scrolling) cancels the hold
-  function startHold(card: Card_, e: React.PointerEvent) {
+  // Press and hold a card to pull it up (a card in the deck: to give it an effect); moving
+  // (scrolling) cancels the hold
+  function startHold(card: Card_, e: React.PointerEvent, inDeck = false) {
     cancelHold();
     const timer = window.setTimeout(() => {
       if (hold.current) hold.current.fired = true;
-      setViewing(card);
+      if (inDeck) setUpgrading(card);
+      else setViewing(card);
     }, HOLD_MS);
     hold.current = { timer, x: e.clientX, y: e.clientY, fired: false };
   }
@@ -263,7 +268,7 @@ export function DeckBuilder({ userId }: { userId: string }) {
   }
 
   // The cards in a deck section as a grid of slots, one per copy (tap one to take it out, hold
-  // it to look closer), then empty slots for what's left
+  // it to give it an effect), then empty slots for what's left
   function deckGrid(title: string, cards: Card_[], limit: string, columns: number, slots: number) {
     return (
       <section className="space-y-2">
@@ -281,7 +286,7 @@ export function DeckBuilder({ userId }: { userId: string }) {
               className="block touch-manipulation transition-transform hover:-translate-y-0.5"
               style={{ WebkitTouchCallout: "none" }}
               onClick={() => tapOut(card)}
-              onPointerDown={(e) => startHold(card, e)}
+              onPointerDown={(e) => startHold(card, e, true)}
               onPointerMove={moveHold}
               onPointerUp={cancelHold}
               onPointerLeave={cancelHold}
@@ -299,6 +304,12 @@ export function DeckBuilder({ userId }: { userId: string }) {
   }
 
   return (
+    <div className="space-y-4">
+      {/* Back to the list of decks */}
+      <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setDraft(null)}>
+        <ArrowLeft className="h-4 w-4" />
+        Decks
+      </Button>
     <div className="flex flex-col gap-4 lg:flex-row">
       {/* The deck */}
       <Card className="lg:w-96 lg:shrink-0 lg:self-start">
@@ -327,15 +338,12 @@ export function DeckBuilder({ userId }: { userId: string }) {
               </Button>
             )}
           </div>
-          <Button variant="ghost" className="w-full" onClick={() => setDraft(null)}>
-            Back to decks
-          </Button>
         </CardContent>
       </Card>
 
       {/* Your cards, to add */}
       <div className="min-w-0 flex-1 space-y-2">
-        <p className="text-sm text-muted-foreground">Tap a card to add it to the deck, or press and hold it for a closer look. Tap a card in the deck to take it out.</p>
+        <p className="text-sm text-muted-foreground">Tap a card to add it to the deck, or press and hold it for a closer look. Tap a card in the deck to take it out, or hold it to give it an effect.</p>
         {ownedCards.length === 0 ? (
           <p className="py-10 text-center text-muted-foreground">You don't have any cards yet.</p>
         ) : (
@@ -345,6 +353,19 @@ export function DeckBuilder({ userId }: { userId: string }) {
           </div>
         )}
       </div>
+
+      {upgrading && (
+        <CardEffectsScreen
+          card={upgrading}
+          setSize={setSizes.get(upgrading.pack_id) ?? 0}
+          userId={userId}
+          onClose={() => setUpgrading(null)}
+          // Upgrading spends copies, so fewer may be left to put in decks
+          onCountChange={(count) =>
+            setLoaded((prev) => (prev ? { ...prev, owned: new Map(prev.owned).set(upgrading.id, count) } : prev))
+          }
+        />
+      )}
 
       {/* A card pulled up by holding it; tap anywhere around it to put it back */}
       {viewing && (
@@ -359,6 +380,7 @@ export function DeckBuilder({ userId }: { userId: string }) {
           </div>
         </div>
       )}
+    </div>
     </div>
   );
 }

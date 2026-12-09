@@ -1,4 +1,5 @@
-import { ChevronLeft, Play } from "lucide-react";
+import { ArrowLeft, Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import type { GameDefinition } from "@/types";
 import { FrcdleGame } from "@/components/FrcdleGame";
@@ -42,14 +43,11 @@ export function GamePlayer({ game, onClose, startUrl, onStartWithoutConfig, onPo
           This overlay is fixed to the viewport, so it skips the body's
           safe-area padding; pad for the notch / status bar here instead. */}
       <div className="relative flex items-center justify-between px-3 pb-2 pt-[calc(env(safe-area-inset-top)_+_0.5rem)] border-b border-border bg-background shrink-0">
-        <button
-          onClick={onClose}
-          className="flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-sm font-medium hover:bg-accent transition-colors"
-          aria-label="Close game and go back"
-        >
-          <ChevronLeft className="w-4 h-4" />
-          Back
-        </button>
+        {/* The same back button as every game's (ScouTCG's too) */}
+        <Button variant="outline" size="sm" className="gap-1.5 rounded-md hover:border-secondary hover:bg-secondary hover:text-secondary-foreground" onClick={onClose} aria-label="Close game and go back to games">
+          <ArrowLeft className="h-4 w-4" />
+          Games
+        </Button>
 
         <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-sm font-medium text-muted-foreground">{game.name}</span>
 

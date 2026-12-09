@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { devGodPackOwed, devSecretRareOwed, getDevTcgBinder, isDevModeActive, openDevTcgPack, spendDevGodPack, spendDevSecretRare } from "@/lib/devMode";
+import { devFreeTcgPackAvailable, devGodPackOwed, devSecretRareOwed, equipDevTcgEffect, exchangeDevTcgCards, getDevTcgBinder, getDevTcgEffects, getDevTcgEquipped, upgradeDevTcgCard, isDevModeActive, openDevTcgPack, spendDevGodPack, spendDevSecretRare } from "@/lib/devMode";
 
 /** Card rarities, most common first. */
 export const TCG_RARITIES = ["common", "uncommon", "rare", "double_rare", "ultra_rare", "secret_rare"] as const;
@@ -167,13 +167,26 @@ function rollCard(
   return from[Math.floor(Math.random() * from.length)];
 }
 
+/** Whether the user still has today's free pack (in dev mode, the sandbox's). */
+export async function getFreePackAvailable(userId: string): Promise<boolean> {
+  if (isDevModeActive()) return devFreeTcgPackAvailable(userId);
+  const { data, error } = await supabase.rpc("tcg_free_pack_available");
+  if (error) {
+    console.error("Error checking the free pack:", error);
+    return false;
+  }
+  return !!data;
+}
+
 /**
- * Opens a pack for the signed-in user: pays for it and adds the cards to their binder. In dev
- * mode it's the sandbox's points and binder (`userId`), never the account's.
+ * Opens a pack for the signed-in user: pays for it (or, with `free`, spends the day's free pack)
+ * and adds the cards to their binder. In dev mode it's the sandbox's points and binder
+ * (`userId`), never the account's.
  */
 export async function openTcgPack(
   pack: TcgPack & { cards: TcgCard[]; secretCards?: TcgCard[] },
-  userId: string
+  userId: string,
+  free = false
 ): Promise<{ points: number; pulled: PulledCard[]; godPack: boolean }> {
   if (isDevModeActive()) {
     if (pack.cards.length === 0) throw new Error("That pack has no cards yet");
@@ -193,14 +206,14 @@ export async function openTcgPack(
     if (secrets.length > 0 && (secretOwed || Math.random() < (cardOdds.secret_rare ?? 0))) {
       cards.push(secrets[Math.floor(Math.random() * secrets.length)]);
     }
-    const result = openDevTcgPack(userId, pack.cost, cards.map((card) => card.id));
+    const result = openDevTcgPack(userId, pack.cost, cards.map((card) => card.id), free);
     if ("error" in result) throw new Error(result.error);
     if (owed) spendDevGodPack(userId);
     if (secretOwed) spendDevSecretRare(userId);
     return { points: result.points, pulled: cards.map((card, i) => ({ card, isNew: result.isNew[i] })), godPack };
   }
 
-  const { data, error } = await supabase.rpc("open_tcg_pack", { p_pack_id: pack.id });
+  const { data, error } = await supabase.rpc("open_tcg_pack", { p_pack_id: pack.id, p_free: free });
   if (error) throw error;
   const result = data as { points: number; cards: Array<{ card_id: string; is_new: boolean }>; god_pack?: boolean };
   const byId = new Map([...pack.cards, ...(pack.secretCards ?? [])].map((card) => [card.id, card]));
@@ -211,4 +224,92 @@ export async function openTcgPack(
       .map((pull) => ({ card: byId.get(pull.card_id), isNew: pull.is_new }))
       .filter((pull): pull is PulledCard => !!pull.card),
   };
+}
+
+/** Points one copy of a card exchanges for, by rarity (as tcg_exchange_value on the server). */
+export const TCG_EXCHANGE_POINTS: Record<TcgRarity, number> = {
+  common: 10,
+  uncommon: 30,
+  rare: 100,
+  double_rare: 300,
+  ultra_rare: 1000,
+  secret_rare: 10000,
+};
+
+/** Effects a card can be upgraded with, unlocked in this order; the one equipped plays when the card is played. */
+export const TCG_CARD_EFFECTS = [
+  { id: "sparkle", name: "Sparkle", description: "Stars burst out around the card." },
+  { id: "glimmer", name: "Glimmer", description: "Glitter twinkles across the card." },
+  { id: "slam", name: "Slam", description: "The card slams down onto the table." },
+] as const;
+export type TcgCardEffect = (typeof TCG_CARD_EFFECTS)[number]["id"];
+
+/** Duplicates each effect costs (one copy is always kept). */
+export const TCG_UPGRADE_COST = 3;
+
+/** The effects a card has, given how many it's unlocked. */
+export function effectsAt(level: number): TcgCardEffect[] {
+  return TCG_CARD_EFFECTS.slice(0, level).map((effect) => effect.id);
+}
+
+/** The effect that plays for a card: the one equipped, or else the latest unlocked (none: null). */
+export function equippedEffectOf(level: number, equipped: string | null | undefined): TcgCardEffect | null {
+  const unlocked = effectsAt(level);
+  return unlocked.find((effect) => effect === equipped) ?? unlocked[unlocked.length - 1] ?? null;
+}
+
+/** How many copies of one card a user has, how many effects it's unlocked, and the one equipped. */
+export async function getOwnedCard(
+  userId: string,
+  cardId: string,
+  sandbox = false
+): Promise<{ count: number; effectLevel: number; equipped: TcgCardEffect | null }> {
+  if (sandbox) {
+    const effectLevel = getDevTcgEffects(userId)[cardId] ?? 0;
+    return { count: getDevTcgBinder(userId)[cardId] ?? 0, effectLevel, equipped: equippedEffectOf(effectLevel, getDevTcgEquipped(userId)[cardId]) };
+  }
+  const { data, error } = await supabase
+    .from("user_tcg_cards")
+    .select("count, effect_level, equipped_effect")
+    .eq("user_id", userId)
+    .eq("card_id", cardId)
+    .maybeSingle();
+  if (error) console.error("Error loading card:", error);
+  const effectLevel = data?.effect_level ?? 0;
+  return { count: data?.count ?? 0, effectLevel, equipped: equippedEffectOf(effectLevel, data?.equipped_effect) };
+}
+
+/** Equips one of a card's unlocked effects (the one that plays). */
+export async function equipTcgCardEffect(cardId: string, effect: TcgCardEffect, userId: string): Promise<void> {
+  if (isDevModeActive()) {
+    equipDevTcgEffect(userId, cardId, effect);
+    return;
+  }
+  const { error } = await supabase.rpc("equip_tcg_card_effect", { p_card_id: cardId, p_effect: effect });
+  if (error) throw error;
+}
+
+/** Exchanges `amount` copies of a card for points; the user's points after, and copies left. */
+export async function exchangeTcgCards(card: TcgCard, amount: number, userId: string): Promise<{ points: number; count: number }> {
+  if (isDevModeActive()) {
+    const result = exchangeDevTcgCards(userId, card.id, amount, TCG_EXCHANGE_POINTS[card.rarity]);
+    if ("error" in result) throw new Error(result.error);
+    return result;
+  }
+  const { data, error } = await supabase.rpc("exchange_tcg_cards", { p_card_id: card.id, p_amount: amount });
+  if (error) throw error;
+  return data as { points: number; count: number };
+}
+
+/** Spends TCG_UPGRADE_COST duplicates of a card on its next effect (which is equipped); copies left, and effects unlocked. */
+export async function upgradeTcgCard(cardId: string, userId: string): Promise<{ count: number; effectLevel: number }> {
+  if (isDevModeActive()) {
+    const result = upgradeDevTcgCard(userId, cardId, TCG_UPGRADE_COST, TCG_CARD_EFFECTS.map((effect) => effect.id));
+    if ("error" in result) throw new Error(result.error);
+    return { count: result.count, effectLevel: result.level };
+  }
+  const { data, error } = await supabase.rpc("upgrade_tcg_card", { p_card_id: cardId });
+  if (error) throw error;
+  const result = data as { count: number; effect_level: number };
+  return { count: result.count, effectLevel: result.effect_level };
 }

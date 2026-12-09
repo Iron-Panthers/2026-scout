@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { Coins, Eye, Layers, Loader2 } from "lucide-react";
+import { Coins, Eye, Gift, Layers, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useDevMode } from "@/contexts/DevModeContext";
 import { unlockAchievement } from "@/lib/achievements";
-import { getBinder, getTcgPacks, openTcgPack, setCodeFor, TCG_RARITIES, TCG_RARITY_LABEL, type PulledCard, type TcgCard, type TcgPack } from "@/lib/tcg";
+import { getBinder, getFreePackAvailable, getTcgPacks, openTcgPack, setCodeFor, TCG_RARITIES, TCG_RARITY_LABEL, type PulledCard, type TcgCard, type TcgPack } from "@/lib/tcg";
 import { PACK_ART, packCover } from "./packCovers";
 import { PackOpening, TcgPackArt } from "./PackOpening";
 import { TcgCard as TcgCardView } from "./TcgCard";
@@ -34,8 +34,10 @@ export function TcgPacksTab({
   const { toast } = useToast();
   const [packs, setPacks] = useState<Pack[] | null>(null);
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
-  // The pack being opened, and how many at once
-  const [opening, setOpening] = useState<{ id: string; times: number } | null>(null);
+  // The pack being opened, how many at once, and whether it's the free one
+  const [opening, setOpening] = useState<{ id: string; times: number; free: boolean } | null>(null);
+  // Whether today's free pack (one a day, on any pack) is still there to open
+  const [freeAvailable, setFreeAvailable] = useState(false);
   const [pulled, setPulled] = useState<{ pack: Pack; packs: PulledCard[][]; godPacks: boolean[] } | null>(null);
   // Dev mode only: every card in a pack's set, face up
   const [viewing, setViewing] = useState<Pack | null>(null);
@@ -44,35 +46,40 @@ export function TcgPacksTab({
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getTcgPacks(), getBinder(userId, devMode)]).then(([list, binder]) => {
+    Promise.all([getTcgPacks(), getBinder(userId, devMode), getFreePackAvailable(userId)]).then(([list, binder, free]) => {
       if (cancelled) return;
       setPacks(list);
       setCounts(binder);
+      setFreeAvailable(free);
     });
     return () => {
       cancelled = true;
     };
   }, [userId, devMode]);
 
-  // Completing a set's achievement (once every card in it has been pulled)
+  // Completing a set's achievement (once every card in it has been pulled), only once no pack
+  // opening is on screen, so it doesn't pop up (and give away a pull) before the cards are shown
+  const opened = pulled !== null;
   useEffect(() => {
+    if (opened) return;
     for (const pack of packs ?? []) {
       const achievement = SET_ACHIEVEMENTS[pack.id];
       if (achievement && pack.cards.length > 0 && pack.cards.every((card) => counts.has(card.id))) {
         void unlockAchievement(userId, achievement);
       }
     }
-  }, [packs, counts, userId]);
+  }, [packs, counts, userId, opened]);
 
   // Opens `times` packs one after another (each is paid for as it's opened); if one fails, the
-  // ones already opened are still shown
-  const open = async (pack: Pack, times = 1) => {
-    setOpening({ id: pack.id, times });
+  // ones already opened are still shown. `free` opens just the day's free pack instead
+  const open = async (pack: Pack, times = 1, free = false) => {
+    setOpening({ id: pack.id, times, free });
     const opened: PulledCard[][] = [];
     const godPacks: boolean[] = [];
     try {
       for (let i = 0; i < times; i++) {
-        const result = await openTcgPack(pack, userId);
+        const result = await openTcgPack(pack, userId, free);
+        if (free) setFreeAvailable(false);
         onPointsChange(result.points);
         opened.push(result.pulled);
         godPacks.push(result.godPack);
@@ -84,6 +91,8 @@ export function TcgPacksTab({
         description: message || "Try again.",
         variant: "destructive",
       });
+      // e.g. the free pack was already opened on another device
+      if (free) void getFreePackAvailable(userId).then(setFreeAvailable);
     } finally {
       setOpening(null);
     }
@@ -127,15 +136,28 @@ export function TcgPacksTab({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    className="gap-1.5"
-                    onClick={() => open(pack)}
-                    disabled={!!opening || !affordable}
-                    title={affordable ? undefined : `You need ${pack.cost} pts`}
-                  >
-                    {opening?.id === pack.id && opening.times === 1 ? <Loader2 className="h-4 w-4 animate-spin" /> : <Coins className="h-4 w-4" />}
-                    Open for {pack.cost} pts
-                  </Button>
+                  {/* The day's free pack takes the single-pack button's place until it's opened */}
+                  {freeAvailable ? (
+                    <Button
+                      className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+                      onClick={() => open(pack, 1, true)}
+                      disabled={!!opening}
+                      title="One free pack a day, on any pack"
+                    >
+                      {opening?.id === pack.id && opening.free ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
+                      Free pack (1)
+                    </Button>
+                  ) : (
+                    <Button
+                      className="gap-1.5"
+                      onClick={() => open(pack)}
+                      disabled={!!opening || !affordable}
+                      title={affordable ? undefined : `You need ${pack.cost} pts`}
+                    >
+                      {opening?.id === pack.id && opening.times === 1 && !opening.free ? <Loader2 className="h-4 w-4 animate-spin" /> : <Coins className="h-4 w-4" />}
+                      Open for {pack.cost} pts
+                    </Button>
+                  )}
                   <Button
                     variant="secondary"
                     className="gap-1.5"
