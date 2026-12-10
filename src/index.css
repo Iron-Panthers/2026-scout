@@ -1235,3 +1235,49 @@ html {
   0% { transform: translate(0, 0) scale(0.4); opacity: 0.9; }
   100% { transform: translate(var(--dx), -1.2em) scale(1.6); opacity: 0; }
 }
+
+/* ScouTCG card page: a card swiping off the screen to one side, and the next one swiping in from the other */
+.tcg-swipe-out-left {
+  animation: tcg-swipe-out-left 0.22s cubic-bezier(0.55, 0, 1, 0.45) forwards;
+}
+.tcg-swipe-out-right {
+  animation: tcg-swipe-out-right 0.22s cubic-bezier(0.55, 0, 1, 0.45) forwards;
+}
+.tcg-swipe-in-right {
+  animation: tcg-swipe-in-right 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.tcg-swipe-in-left {
+  animation: tcg-swipe-in-left 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes tcg-swipe-out-left {
+  to {
+    transform: translateX(-100vw) rotate(-10deg);
+    opacity: 0;
+  }
+}
+@keyframes tcg-swipe-out-right {
+  to {
+    transform: translateX(100vw) rotate(10deg);
+    opacity: 0;
+  }
+}
+@keyframes tcg-swipe-in-right {
+  from {
+    transform: translateX(100vw) rotate(10deg);
+    opacity: 0;
+  }
+}
+@keyframes tcg-swipe-in-left {
+  from {
+    transform: translateX(-100vw) rotate(-10deg);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-swipe-out-left,
+  .tcg-swipe-out-right,
+  .tcg-swipe-in-right,
+  .tcg-swipe-in-left {
+    animation-duration: 0.01s;
+  }
+}

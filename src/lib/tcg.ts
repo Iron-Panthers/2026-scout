@@ -38,7 +38,8 @@ export interface TcgPack {
 
 /**
  * A card in a pack's set: a team's, a team member's ("member": team_name is the member's name
- * and team_number is their team), or a tool ("tool": team_name is the tool's name).
+ * and team_number is their team), or a tool ("tool": team_name is the tool's name). A team card
+ * can also be one of a team's robots by name (the secret set's), with team_name the robot's name.
  */
 export interface TcgCard {
   id: string;
@@ -131,6 +132,29 @@ export async function getTcgPackInfo(): Promise<Record<string, TcgPackInfo>> {
 }
 
 /**
+ * A user's collected cards in the order their binder shows them: set by set (secret rares last),
+ * then Common through Legendary, then by number. `packId` keeps just that set's (the binder's
+ * pack select).
+ */
+export function binderOrder(
+  cards: TcgCard[],
+  counts: Map<string, number>,
+  packs: Record<string, TcgPackInfo>,
+  packId: string | null = null
+): TcgCard[] {
+  return cards
+    .filter((card) => counts.has(card.id) && (!packId || card.pack_id === packId))
+    .sort(
+      (a, b) =>
+        Number(a.pack_id === SECRET_PACK_ID) - Number(b.pack_id === SECRET_PACK_ID) ||
+        (packs[a.pack_id]?.sortOrder ?? 0) - (packs[b.pack_id]?.sortOrder ?? 0) ||
+        a.pack_id.localeCompare(b.pack_id) ||
+        TCG_RARITIES.indexOf(a.rarity) - TCG_RARITIES.indexOf(b.rarity) ||
+        a.number - b.number
+    );
+}
+
+/**
  * How many of each card a user has, by card id. `sandbox`: the dev mode sandbox's binder
  * (only for the signed-in user's own) instead of the account's.
  */
@@ -144,8 +168,21 @@ export async function getBinder(userId: string, sandbox = false): Promise<Map<st
   return new Map(((data ?? []) as Array<{ card_id: string; count: number }>).map((row) => [row.card_id, row.count]));
 }
 
-/** A pack's (hidden) odds: each rarity's share per card, and its chance of being a god pack. */
-type PackOdds = Partial<Record<TcgRarity, number>> & { god_pack?: number; god_pack_odds?: Partial<Record<TcgRarity, number>> };
+/**
+ * A pack's (hidden) odds: each rarity's share per card (or, in `slots`, per card in the pack, the
+ * last one repeating), and its chance of being a god pack.
+ */
+type PackOdds = Partial<Record<TcgRarity, number>> & {
+  slots?: Partial<Record<TcgRarity, number>>[];
+  god_pack?: number;
+  god_pack_odds?: Partial<Record<TcgRarity, number>>;
+};
+
+/** The odds the `i`th card (from 0) in a pack rolls from (as open_tcg_pack picks them). */
+function slotOdds(odds: PackOdds, i: number): Partial<Record<TcgRarity, number>> {
+  const slots = odds.slots;
+  return slots && slots.length > 0 ? slots[Math.min(i, slots.length - 1)] : odds;
+}
 
 /**
  * A random card from the set, by the pack's odds (as open_tcg_pack rolls on the server). Never a
@@ -198,8 +235,8 @@ export async function openTcgPack(
     // sandbox is owed comes first, and is used up once the pack is paid for
     const owed = !!packOdds.god_pack_odds && devGodPackOwed(userId);
     const godPack = owed || (!!packOdds.god_pack_odds && Math.random() < (packOdds.god_pack ?? 0));
-    const cardOdds = godPack ? packOdds.god_pack_odds! : packOdds;
-    const cards = Array.from({ length: pack.cards_per_pack }, () => rollCard(pack, cardOdds, godPack));
+    const cardOdds: PackOdds = godPack ? packOdds.god_pack_odds! : packOdds;
+    const cards = Array.from({ length: pack.cards_per_pack }, (_, i) => rollCard(pack, slotOdds(cardOdds, i), godPack));
     // Then, by its own chance (or because the sandbox is owed one), an extra card on the end: a secret rare
     const secrets = pack.secretCards ?? [];
     const secretOwed = secrets.length > 0 && devSecretRareOwed(userId);
@@ -228,12 +265,12 @@ export async function openTcgPack(
 
 /** Points one copy of a card exchanges for, by rarity (as tcg_exchange_value on the server). */
 export const TCG_EXCHANGE_POINTS: Record<TcgRarity, number> = {
-  common: 10,
-  uncommon: 30,
-  rare: 100,
-  double_rare: 300,
-  ultra_rare: 1000,
-  secret_rare: 10000,
+  common: 4,
+  uncommon: 12,
+  rare: 40,
+  double_rare: 120,
+  ultra_rare: 400,
+  secret_rare: 4000,
 };
 
 /** Effects a card can be upgraded with, unlocked in this order; the one equipped plays when the card is played. */

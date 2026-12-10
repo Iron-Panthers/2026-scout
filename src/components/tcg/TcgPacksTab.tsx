@@ -6,12 +6,12 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useDevMode } from "@/contexts/DevModeContext";
 import { unlockAchievement } from "@/lib/achievements";
-import { getBinder, getFreePackAvailable, getTcgPacks, openTcgPack, setCodeFor, TCG_RARITIES, TCG_RARITY_LABEL, type PulledCard, type TcgCard, type TcgPack } from "@/lib/tcg";
+import { getBinder, getFreePackAvailable, getTcgPacks, openTcgPack, SECRET_PACK_ID, setCodeFor, TCG_RARITIES, TCG_RARITY_LABEL, type PulledCard, type TcgCard, type TcgPack } from "@/lib/tcg";
 import { PACK_ART, packCover } from "./packCovers";
 import { PackOpening, TcgPackArt } from "./PackOpening";
 import { TcgCard as TcgCardView } from "./TcgCard";
 
-type Pack = TcgPack & { cards: TcgCard[] };
+type Pack = TcgPack & { cards: TcgCard[]; secretCards: TcgCard[] };
 
 /** Packs opened at once by the bulk button. */
 const BULK_PACKS = 10;
@@ -187,11 +187,14 @@ export function TcgPacksTab({
           <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto sm:max-w-5xl">
             <DialogTitle>
               {viewing?.name} · all {viewing?.cards.length} cards
+              {viewing?.secretCards.length ? ` + ${viewing.secretCards.length} secret rares` : ""}
             </DialogTitle>
             <p className="-mt-2 text-xs text-muted-foreground">Dev mode only. Counts are how many the sandbox has.</p>
             {viewing &&
               [...TCG_RARITIES].reverse().map((rarity) => {
-                const cards = viewing.cards.filter((card) => card.rarity === rarity).sort((a, b) => a.number - b.number);
+                // Secret rares aren't in the set: they're their own (any pack can pull one, as an extra card)
+                const secret = rarity === "secret_rare";
+                const cards = (secret ? viewing.secretCards : viewing.cards.filter((card) => card.rarity === rarity)).sort((a, b) => a.number - b.number);
                 if (cards.length === 0) return null;
                 return (
                   <section key={rarity} className="space-y-2">
@@ -201,7 +204,12 @@ export function TcgPacksTab({
                     <div className="flex flex-wrap justify-center gap-3 sm:justify-start">
                       {cards.map((card) => (
                         <div key={card.id} className="relative">
-                          <TcgCardView card={card} setSize={viewing.cards.length} setCode={setCodeFor(viewing.id)} width={130} />
+                          <TcgCardView
+                            card={card}
+                            setSize={secret ? viewing.secretCards.length : viewing.cards.length}
+                            setCode={setCodeFor(secret ? SECRET_PACK_ID : viewing.id)}
+                            width={130}
+                          />
                           <span className="absolute -bottom-1.5 -right-1.5 rounded-full bg-primary px-2 py-0.5 text-xs font-bold tabular-nums text-primary-foreground shadow-md ring-2 ring-background">
                             x{counts.get(card.id) ?? 0}
                           </span>
