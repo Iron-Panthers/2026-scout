@@ -54,7 +54,7 @@ interface TcgCardProps {
 }
 
 /**
- * A team's (or team member's, or tool's) trading card, laid out like a Pokémon card: name and scoring power across the top,
+ * A team's (or team member's, or tool's) trading card, laid out like a Pokémon card: its name across the top,
  * a framed photo, the card's ability, and rarity and set number along the bottom.
  */
 export function TcgCard({ card, setSize, setCode, width = 220, className = "", abilityOn, onAbilityClick, abilityDisabled, batteryCost }: TcgCardProps) {
@@ -128,24 +128,16 @@ export function TcgCard({ card, setSize, setCode, width = 220, className = "", a
       } ${className}`}
       // Standard card proportions (63 × 88 mm); 1em = a twentieth of the width
       style={{ width, aspectRatio: "63 / 88", fontSize: width / 20 }}
-      aria-label={`${card.team_name}, ${tool ? "item" : `${member ? `${memberLabel.toLowerCase()} of ` : ""}team ${card.team_number}`}, ${TCG_RARITY_LABEL[card.rarity]}${
-        robot && card.scoring_power != null ? `, scoring power ${card.scoring_power}` : ""
-      }`}
+      aria-label={`${card.team_name}, ${tool ? "item" : `${member ? `${memberLabel.toLowerCase()} of ` : ""}team ${card.team_number}`}, ${TCG_RARITY_LABEL[card.rarity]}`}
     >
       <div className={`relative flex h-full flex-col overflow-hidden rounded-[0.45em] bg-gradient-to-b ${style.panel} px-[0.55em] pt-[0.35em] pb-[0.3em] text-neutral-900`}>
-        {/* Top: stage, name, and the robot's scoring power where a Pokémon's HP goes */}
+        {/* Top: stage and name */}
         <div className="flex items-center justify-between gap-[0.3em]">
           {/* The "TEAM" (or "MEMBER"/"MENTOR", or "ITEM": a tool card) stage label left of the name, centered on it */}
           <div className="flex min-w-0 items-center gap-[0.3em]">
             <span className="shrink-0 text-[0.5em] font-bold uppercase leading-none tracking-wide text-neutral-600">{member ? memberLabel : tool ? "Item" : "Team"}</span>
             <span className="truncate text-[0.95em] font-extrabold leading-tight">{card.team_name}</span>
           </div>
-          {robot && card.scoring_power != null && (
-            <span className="shrink-0 whitespace-nowrap font-extrabold leading-tight" title="Scoring power">
-              <span className="mr-[0.15em] text-[0.5em] font-bold uppercase tracking-wide text-neutral-600">SP</span>
-              <span className="text-[1.05em]">{card.scoring_power}</span>
-            </span>
-          )}
         </div>
 
         {/* The photo, in a beveled frame */}

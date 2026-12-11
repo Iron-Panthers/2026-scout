@@ -80,21 +80,49 @@ const RARE_GLOW: Partial<Record<Card["rarity"], string>> = {
   secret_rare: "rgba(239, 68, 68, 0.85)",
 };
 
-/** Sparks for a Secret Rare: spread evenly around, each its own distance, size and delay. */
-const SECRET_SPARKS = Array.from({ length: 28 }, (_, i) => {
-  const angle = (i / 28) * Math.PI * 2 + (i % 2 ? 0.11 : 0);
-  const distance = 140 + ((i * 37) % 90);
+/**
+ * Sparks for a Secret Rare: spread evenly around, each its own distance, size and delay. Two
+ * waves: a burst as it comes up, then a wider, later one.
+ */
+const SECRET_SPARKS = Array.from({ length: 48 }, (_, i) => {
+  const second = i >= 28;
+  const n = second ? i - 28 : i;
+  const count = second ? 20 : 28;
+  const angle = (n / count) * Math.PI * 2 + (n % 2 ? 0.11 : 0) + (second ? 0.08 : 0);
+  const distance = second ? 200 + ((n * 29) % 80) : 140 + ((n * 37) % 90);
   return {
     x: Math.round(Math.cos(angle) * distance),
     y: Math.round(Math.sin(angle) * distance),
-    delay: (i % 7) * 0.05,
+    delay: (second ? 0.45 : 0) + (n % 7) * 0.05,
     scale: 0.6 + ((i * 13) % 10) / 10,
     color: i % 3 === 0 ? "#fde68a" : i % 3 === 1 ? "#ef4444" : "#fca5a5",
   };
 });
 
-/** Red and gold sparks bursting out from behind a Secret Rare as it comes up. */
-function SecretSparks() {
+/**
+ * A Secret Rare coming up in a pack, the grandest of the three: a flash on the card, red and gold
+ * light rays turning behind it, a rainbow shine across it, and two waves of sparks bursting out.
+ */
+function SecretSparks({ width }: { width: number }) {
+  const radius = (width / 20) * 0.9;
+  return (
+    <>
+      {/* Light rays, turning slowly behind the card as they fade */}
+      <div className="pointer-events-none absolute left-1/2 top-1/2 -z-20" style={{ width: width * 2.8, height: width * 2.8, margin: `${-width * 1.4}px 0 0 ${-width * 1.4}px` }} aria-hidden>
+        <div className="tcg-secret-rays h-full w-full rounded-full" />
+      </div>
+      {/* A flash, then a rainbow shine sweeping across */}
+      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" style={{ borderRadius: radius }} aria-hidden>
+        <div className="tcg-secret-flash absolute inset-0 bg-white" />
+        <div className="tcg-secret-prism absolute inset-0" />
+      </div>
+      <SecretSparkBurst />
+    </>
+  );
+}
+
+/** Red and gold sparks bursting out from behind a Secret Rare. */
+function SecretSparkBurst() {
   return (
     <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden>
       {SECRET_SPARKS.map((spark, i) => (
@@ -115,6 +143,69 @@ function SecretSparks() {
         />
       ))}
     </div>
+  );
+}
+
+/** Glints for a Legendary: spaced around the card's edge, each twinkling in turn. */
+const LEGENDARY_GLINTS = Array.from({ length: 12 }, (_, i) => {
+  const angle = (i / 12) * Math.PI * 2 + (i % 2 ? 0.2 : -0.1);
+  // Just outside the card: an oval a bit wider and taller than it (as fractions of its size)
+  const reach = 0.56 + ((i * 7) % 5) * 0.025;
+  return {
+    left: 50 + Math.cos(angle) * reach * 100,
+    top: 50 + Math.sin(angle) * reach * 100,
+    delay: ((i * 5) % 12) * 0.07,
+    size: 1.1 + ((i * 3) % 4) * 0.25,
+    color: i % 3 === 0 ? "#ffffff" : i % 3 === 1 ? "#fde047" : "#fbbf24",
+  };
+});
+
+/**
+ * An Epic coming up in a pack: two purple rings rippling out from the card's edge. The mildest of
+ * the three (Epic, Legendary, Secret Rare).
+ */
+function EpicRings({ width }: { width: number }) {
+  // The card's own corner radius (0.9em, at a twentieth of its width)
+  const radius = (width / 20) * 0.9;
+  return (
+    <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden>
+      {[0, 0.22].map((delay) => (
+        <div key={delay} className="tcg-epic-ring absolute inset-0 border-[3px] border-purple-300" style={{ borderRadius: radius, animationDelay: `${delay}s` }} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A Legendary coming up in a pack: a golden shine sweeping across the card while glints twinkle
+ * all around it. More than an Epic's ripple, less than a Secret Rare's burst of sparks.
+ */
+function LegendaryShine({ width }: { width: number }) {
+  const radius = (width / 20) * 0.9;
+  return (
+    <>
+      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" style={{ borderRadius: radius }} aria-hidden>
+        <div className="tcg-legendary-sweep absolute inset-0" />
+      </div>
+      <div className="pointer-events-none absolute inset-0 z-10" aria-hidden>
+        {LEGENDARY_GLINTS.map((glint, i) => (
+          <span
+            key={i}
+            className="tcg-legendary-glint absolute"
+            style={{
+              left: `${glint.left}%`,
+              top: `${glint.top}%`,
+              width: `${glint.size}rem`,
+              height: `${glint.size}rem`,
+              margin: `${-glint.size / 2}rem 0 0 ${-glint.size / 2}rem`,
+              background: glint.color,
+              filter: `drop-shadow(0 0 6px ${glint.color})`,
+              animationDelay: `${0.15 + glint.delay}s`,
+            }}
+          />
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -454,7 +545,10 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
                       aria-hidden
                     />
                   )}
-                  {stage === "reveal" && current.card.rarity === "secret_rare" && <SecretSparks />}
+                  {/* Each rarer pull its own (bigger) entrance: Epic, Legendary, then Secret Rare */}
+                  {stage === "reveal" && current.card.rarity === "double_rare" && <EpicRings width={cardWidth} />}
+                  {stage === "reveal" && current.card.rarity === "ultra_rare" && <LegendaryShine width={cardWidth} />}
+                  {stage === "reveal" && current.card.rarity === "secret_rare" && <SecretSparks width={cardWidth} />}
                   <TcgCard card={current.card} setSize={setSize} setCode={setCode} width={cardWidth} />
                   {/* First copy: "New" on the card's top right (hidden under the pack until it's open) */}
                   {current.isNew && stage === "reveal" && (

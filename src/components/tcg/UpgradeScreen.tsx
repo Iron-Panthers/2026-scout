@@ -51,6 +51,12 @@ export function UpgradeScreen({
   const effect = TCG_CARD_EFFECTS[picked];
   const [playKey, setPlayKey] = useState(1);
   const [width, setWidth] = useState(() => Math.min(230, window.innerWidth - 140, (window.innerHeight - 420) * (63 / 88)));
+  // Unlocking an effect plays its preview again straight away, to show it off
+  const [shownLevel, setShownLevel] = useState(effectLevel);
+  if (shownLevel !== effectLevel) {
+    setShownLevel(effectLevel);
+    setPlayKey((key) => key + 1);
+  }
 
   // The preview replays every couple of seconds, from the start whenever another effect is picked
   useEffect(() => {
@@ -169,41 +175,27 @@ export function UpgradeScreen({
         </div>
       </div>
 
-      {/* What it costs, and the button */}
+      {/* The button, with what the effect costs on it (so nothing above moves when one's unlocked) */}
       <div className="mx-auto mt-4 w-full max-w-md rounded-t-3xl border border-b-0 border-border/60 bg-card px-5 pt-4 shadow-[0_-8px_30px_rgba(0,0,0,0.15)]" style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}>
-        {/* What the next effect costs (not shown on one already unlocked) */}
-        {!unlocked && (
-          <div className="mb-4 flex items-center justify-between rounded-2xl bg-muted/50 px-4 py-3">
-            <div className="flex items-center gap-3">
-              {/* The cards it takes, fanned */}
-              <div className="relative h-12 w-14">
-                {Array.from({ length: Math.min(TCG_UPGRADE_COST, 3) }, (_, i) => (
-                  <div key={i} className="absolute top-0 origin-bottom" style={{ left: i * 9, transform: `rotate(${(i - 1) * 8}deg)` }}>
-                    <TcgCard card={card} setSize={setSize} setCode={setCodeFor(card.pack_id)} width={32} />
-                  </div>
-                ))}
-              </div>
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cost</p>
-                <p className="text-lg font-extrabold">× {TCG_UPGRADE_COST}</p>
-              </div>
-            </div>
-            <div className="text-right">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Duplicates</p>
-              <p className={`text-lg font-extrabold tabular-nums ${affordable ? "text-foreground" : "text-destructive"}`}>{duplicates}</p>
-            </div>
-          </div>
-        )}
         <button
           type="button"
           onClick={() => (canEquip ? onEquip(effect.id) : onUpgrade())}
           disabled={!enabled}
-          className={`flex h-14 w-full items-center justify-center gap-2 rounded-full text-lg font-extrabold tracking-wide shadow-lg transition-transform active:scale-[0.98] ${
+          className={`flex h-16 w-full flex-col items-center justify-center rounded-full shadow-lg transition-transform active:scale-[0.98] ${
             enabled ? "bg-primary text-primary-foreground hover:bg-primary/90" : "bg-muted text-muted-foreground shadow-none"
           }`}
         >
-          {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : isEquipped ? <Check className="h-5 w-5" /> : <Sparkles className="h-5 w-5" />}
-          {buttonLabel}
+          <span className="flex items-center gap-2 text-lg font-extrabold leading-tight tracking-wide">
+            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : isEquipped ? <Check className="h-5 w-5" /> : <Sparkles className="h-5 w-5" />}
+            {buttonLabel}
+          </span>
+          {/* Not on one already unlocked */}
+          {!unlocked && (
+            <span className="text-xs font-semibold tabular-nums opacity-80">
+              Costs {TCG_UPGRADE_COST} duplicates · You have{" "}
+              <span className={affordable ? undefined : "text-destructive"}>{duplicates}</span>
+            </span>
+          )}
         </button>
       </div>
     </div>
@@ -261,7 +253,6 @@ export function CardEffectsScreen({
       // The new effect is equipped
       setOwned({ count: result.count, effectLevel: result.effectLevel, equipped: next.id });
       onCountChange?.(result.count);
-      toast({ title: `${next.name} unlocked!`, description: `${card.team_name} now plays with ${next.name}.` });
     } catch (error) {
       toast({ title: "Couldn't upgrade", description: (error as { message?: string })?.message || "Try again.", variant: "destructive" });
     } finally {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Check, Coins, Loader2, Minus, Plus, Sparkles } from "lucide-react";
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Coins, Loader2, Minus, Plus, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -12,10 +12,13 @@ import { UpgradeScreen } from "@/components/tcg/UpgradeScreen";
 import { TcgCard } from "@/components/tcg/TcgCard";
 import { getGameProfile } from "@/lib/gameProfiles";
 import {
+  binderOrder,
   equipTcgCardEffect,
   exchangeTcgCards,
   getAllTcgCards,
+  getBinder,
   getOwnedCard,
+  getTcgPackInfo,
   setCodeFor,
   TCG_CARD_EFFECTS,
   TCG_EXCHANGE_POINTS,
@@ -24,6 +27,9 @@ import {
   type TcgCard as Card,
   type TcgCardEffect,
 } from "@/lib/tcg";
+
+/** The card's width in a space `w` x `h` px: as big as fits (beside the arrows), up to 320px. */
+const cardWidthIn = (w: number, h: number) => Math.max(120, Math.floor(Math.min(320, w - 96, ((h - 24) * 63) / 88)));
 
 /** How far the card tilts at most, each way (about as far as Pokémon TCG Pocket's card viewer). */
 const MAX_TILT = 22;
@@ -96,7 +102,8 @@ function CardViewer({ card, setSize, width, effects, playKey }: { card: Card; se
 /**
  * One card, full screen (from the binder): tilt it around in 3D, and for your own cards,
  * exchange copies for points (bottom left) or spend duplicates on effects (bottom right).
- * ?user= shows someone else's card, to look at only.
+ * ?user= shows someone else's card, to look at only. The arrows (or arrow keys) step through the
+ * binder's cards, in its order (?pack=: just that set's, as picked in the binder).
  */
 export default function TcgCardPage() {
   const navigate = useNavigate();
@@ -106,6 +113,7 @@ export default function TcgCardPage() {
   const { user } = useAuth();
   const { devMode } = useDevMode();
   const ownerId = searchParams.get("user") ?? user?.id ?? null;
+  const packFilter = searchParams.get("pack");
   const isOwn = !!user?.id && ownerId === user.id;
   // Dev mode: your own cards are the sandbox's
   const sandbox = devMode && isOwn;
@@ -118,13 +126,21 @@ export default function TcgCardPage() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [amount, setAmount] = useState(1);
   const [busy, setBusy] = useState(false);
-  const [width, setWidth] = useState(() => (typeof window === "undefined" ? 300 : Math.min(320, window.innerWidth - 64)));
+  // The space the card has (between the title and the buttons), which sizes it to fit the screen
+  const [cardArea, setCardArea] = useState<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(() => (typeof window === "undefined" ? 300 : cardWidthIn(window.innerWidth - 32, window.innerHeight - 300)));
+  // The binder's cards in order (card ids), for the arrows
+  const [order, setOrder] = useState<string[] | null>(null);
+  // Swiping to the card `to`: the card flies off the screen (`dir` 1: to the left, for the next
+  // card; -1: to the right), then the new one flies in from the other side once it's loaded
+  const [swipe, setSwipe] = useState<{ to: string; dir: 1 | -1 } | null>(null);
 
   useEffect(() => {
-    const resize = () => setWidth(Math.min(320, window.innerWidth - 64));
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
+    if (!cardArea) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(cardWidthIn(entry.contentRect.width, entry.contentRect.height)));
+    observer.observe(cardArea);
+    return () => observer.disconnect();
+  }, [cardArea]);
 
   useEffect(() => {
     if (!ownerId) return;
@@ -143,6 +159,51 @@ export default function TcgCardPage() {
       cancelled = true;
     };
   }, [ownerId, cardId, sandbox, isOwn]);
+
+  useEffect(() => {
+    if (!ownerId) return;
+    let cancelled = false;
+    Promise.all([getAllTcgCards(), getBinder(ownerId, sandbox), getTcgPackInfo()]).then(([cards, counts, packs]) => {
+      if (!cancelled) setOrder(binderOrder(cards, counts, packs, packFilter).map((card) => card.id));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ownerId, sandbox, packFilter]);
+
+  const at = order?.indexOf(cardId) ?? -1;
+  const prevId = at > 0 ? order![at - 1] : null;
+  const nextId = at >= 0 && at < order!.length - 1 ? order![at + 1] : null;
+
+  const go = (dir: 1 | -1) => {
+    const to = dir === 1 ? nextId : prevId;
+    if (!to || swipe) return;
+    setPlaying(null);
+    setSwipe({ to, dir });
+  };
+
+  // The arrow keys step through the cards too (not while a dialog or the upgrade screen is open)
+  useEffect(() => {
+    if (exchangeOpen || upgradeOpen) return;
+    const key = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      const dir = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      const to = dir === 1 ? nextId : dir === -1 ? prevId : null;
+      if (!to || swipe) return;
+      event.preventDefault();
+      setPlaying(null);
+      setSwipe({ to, dir: dir as 1 | -1 });
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [exchangeOpen, upgradeOpen, prevId, nextId, swipe]);
+
+  // Once the old card is off the screen, on to the new one's page (in place of this one, so Back
+  // still goes to the binder)
+  const swipedOut = () => {
+    if (!swipe) return;
+    navigate(`/scoutcg/card/${encodeURIComponent(swipe.to)}${searchParams.size ? `?${searchParams}` : ""}`, { replace: true });
+  };
 
   const back = () => {
     // Back where they came from (the binder), or to the binder when opened straight from a link
@@ -217,11 +278,8 @@ export default function TcgCardPage() {
     try {
       const result = await upgradeTcgCard(card.id, user.id);
       // The new effect is equipped
+      // (The upgrade screen stays open, now showing it unlocked and equipped)
       setLoaded({ ...loaded, count: result.count, effectLevel: result.effectLevel, equipped: next.id });
-      setUpgradeOpen(false);
-      toast({ title: `${next.name} unlocked!`, description: `${card.team_name} now plays with ${next.name}.` });
-      // Show it off on the big card
-      play(next.id);
     } catch (error) {
       toast({ title: "Couldn't upgrade", description: (error as { message?: string })?.message || "Try again.", variant: "destructive" });
     } finally {
@@ -243,16 +301,32 @@ export default function TcgCardPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden bg-background">
-      <div className="mx-auto w-full max-w-3xl flex-1 space-y-4 px-4 py-5 pb-28">
+    // Exactly the screen's height, never scrolling: the card shrinks to fit
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-background">
+      <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 px-4 pt-5 pb-3">
         {header}
         <div className="text-center">
-          <h1 className="text-2xl font-bold">{card.team_name}</h1>
+          <h1 className="truncate text-2xl font-bold">{card.team_name}</h1>
           <p className="text-sm text-muted-foreground">{TCG_RARITY_LABEL[card.rarity]}</p>
         </div>
 
-        <div className="flex justify-center py-6">
-          <div className="relative">
+        <div ref={setCardArea} className="flex min-h-0 flex-1 items-center justify-center gap-2">
+          <Button variant="outline" size="icon" className="h-9 w-9 shrink-0 rounded-full" onClick={() => go(-1)} disabled={!prevId || !!swipe} aria-label="Previous card">
+            <ChevronLeft className="h-5 w-5" />
+          </Button>
+          <div
+            // Flying off while the next card loads (it stays off screen until then), then the new
+            // one flying in
+            className={`relative ${
+              !swipe ? "" : card.id !== swipe.to ? (swipe.dir === 1 ? "tcg-swipe-out-left" : "tcg-swipe-out-right") : swipe.dir === 1 ? "tcg-swipe-in-right" : "tcg-swipe-in-left"
+            }`}
+            onAnimationEnd={(event) => {
+              // Only its own animation (not the card's effects)
+              if (event.target !== event.currentTarget || !swipe) return;
+              if (card.id !== swipe.to) swipedOut();
+              else setSwipe(null);
+            }}
+          >
             <CardViewer card={card} setSize={setSize} width={width} effects={playing ? [playing.effect] : []} playKey={playing?.key ?? 0} />
             {/* How many they have, as in the binder */}
             {count > 1 && (
@@ -261,11 +335,15 @@ export default function TcgCardPage() {
               </span>
             )}
           </div>
+          <Button variant="outline" size="icon" className="h-9 w-9 shrink-0 rounded-full" onClick={() => go(1)} disabled={!nextId || !!swipe} aria-label="Next card">
+            <ChevronRight className="h-5 w-5" />
+          </Button>
         </div>
 
-        {/* The unlocked effects: tap one to play it (and, on your own card, equip it: only one plays) */}
-        {effectLevel > 0 && (
-          <div className="flex flex-wrap items-center justify-center gap-2">
+        {/* The unlocked effects: tap one to play it (and, on your own card, equip it: only one plays).
+            Its row is always there, empty on a card without any, so the card and arrows above
+            stay the same size and place from card to card */}
+        <div className="flex h-8 shrink-0 items-center justify-center gap-2">
             {TCG_CARD_EFFECTS.slice(0, effectLevel).map((effect) => {
               const on = effect.id === equipped;
               return (
@@ -286,13 +364,12 @@ export default function TcgCardPage() {
                 </button>
               );
             })}
-          </div>
-        )}
+        </div>
       </div>
 
       {/* Exchange (bottom left) and Upgrade (bottom right), for your own cards */}
       {isOwn && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border/50 bg-background/90 backdrop-blur" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <div className="shrink-0 border-t border-border/50 bg-background/90 backdrop-blur" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
             <Button variant="outline" className="gap-1.5" onClick={openExchange}>
               <Coins className="h-4 w-4" />

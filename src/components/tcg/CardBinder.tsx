@@ -64,11 +64,18 @@ export function CardBinder({ userId, isOwn }: { userId: string; isOwn: boolean }
     return <p className="py-10 text-center text-muted-foreground">No card sets yet.</p>;
   }
 
-  // A card opens on its own page (someone else's, to look at only)
-  const openCard = (card: Card) => navigate(`/scoutcg/card/${encodeURIComponent(card.id)}${isOwn ? "" : `?user=${encodeURIComponent(userId)}`}`);
   const nameOf = (packId: string) => loaded.packs[packId]?.name ?? setCodeFor(packId);
   // A set picked before isn't one this binder has (e.g. another person's): every set again
   const shownSet = packFilter && sets.some((set) => set.packId === packFilter) ? packFilter : null;
+  // A card opens on its own page (someone else's, to look at only), whose arrows step through the
+  // cards shown here (just the picked set's, when there is one)
+  const openCard = (card: Card) => {
+    const query = new URLSearchParams();
+    if (!isOwn) query.set("user", userId);
+    if (shownSet) query.set("pack", shownSet);
+    const search = query.toString();
+    navigate(`/scoutcg/card/${encodeURIComponent(card.id)}${search ? `?${search}` : ""}`);
+  };
   const shown = shownSet ? sets.filter((set) => set.packId === shownSet) : sets;
   const pick = (packId: string | null) => {
     setPackFilter(packId);
