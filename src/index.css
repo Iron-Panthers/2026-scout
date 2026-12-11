@@ -1161,8 +1161,80 @@ html {
   12% { opacity: 1; }
   100% { transform: translate(var(--x), var(--y)) scale(1); opacity: 0; }
 }
+/* ...with red and gold light rays turning behind it as they fade, a flash on the card, and a
+   rainbow shine sweeping across it */
+.tcg-secret-rays {
+  background: repeating-conic-gradient(from 0deg, rgba(239, 68, 68, 0.55) 0deg 7deg, transparent 7deg 18deg, rgba(253, 230, 138, 0.5) 18deg 24deg, transparent 24deg 36deg);
+  -webkit-mask-image: radial-gradient(circle, black 18%, transparent 68%);
+  mask-image: radial-gradient(circle, black 18%, transparent 68%);
+  opacity: 0;
+  animation: tcg-secret-rays 2.6s ease-out both;
+}
+@keyframes tcg-secret-rays {
+  0% { opacity: 0; transform: rotate(0deg) scale(0.6); }
+  18% { opacity: 1; transform: rotate(20deg) scale(1); }
+  70% { opacity: 0.85; }
+  100% { opacity: 0; transform: rotate(90deg) scale(1.08); }
+}
+.tcg-secret-flash {
+  opacity: 0;
+  animation: tcg-secret-flash 0.55s ease-out both;
+}
+@keyframes tcg-secret-flash {
+  0% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+.tcg-secret-prism {
+  background: linear-gradient(115deg, transparent 22%, rgba(255, 80, 80, 0.45) 34%, rgba(255, 210, 90, 0.55) 42%, rgba(120, 255, 170, 0.45) 50%, rgba(110, 170, 255, 0.5) 58%, rgba(210, 120, 255, 0.45) 66%, transparent 78%);
+  mix-blend-mode: screen;
+  transform: translateX(-140%);
+  animation: tcg-secret-prism 1.3s ease-in-out 0.3s both;
+}
+@keyframes tcg-secret-prism {
+  to { transform: translateX(140%); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .tcg-secret-spark { display: none; }
+  .tcg-secret-spark,
+  .tcg-secret-rays,
+  .tcg-secret-flash,
+  .tcg-secret-prism { display: none; }
+}
+
+/* An Epic coming up in a pack: two purple rings rippling out from the card's edge */
+.tcg-epic-ring {
+  opacity: 0;
+  box-shadow: 0 0 18px 2px rgba(192, 132, 252, 0.7);
+  animation: tcg-epic-ring 1s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes tcg-epic-ring {
+  0% { transform: scale(1); opacity: 0.95; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+
+/* A Legendary coming up in a pack: a golden shine across the card, and glints twinkling around it */
+.tcg-legendary-sweep {
+  background: linear-gradient(115deg, transparent 25%, rgba(255, 236, 170, 0.5) 42%, rgba(255, 255, 255, 0.85) 50%, rgba(255, 236, 170, 0.5) 58%, transparent 75%);
+  mix-blend-mode: screen;
+  transform: translateX(-130%);
+  animation: tcg-legendary-sweep 1.1s ease-in-out 0.1s both;
+}
+@keyframes tcg-legendary-sweep {
+  to { transform: translateX(130%); }
+}
+.tcg-legendary-glint {
+  clip-path: polygon(50% 0%, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0% 50%, 40% 40%);
+  opacity: 0;
+  animation: tcg-legendary-glint 0.9s ease-in-out both;
+}
+@keyframes tcg-legendary-glint {
+  0% { opacity: 0; transform: scale(0.1) rotate(0deg); }
+  45% { opacity: 1; transform: scale(1.25) rotate(60deg); }
+  100% { opacity: 0; transform: scale(0.2) rotate(120deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcg-epic-ring,
+  .tcg-legendary-sweep,
+  .tcg-legendary-glint { display: none; }
 }
 
 /* ScouTCG card effects (CardEffects): Sparkle, Glimmer and Slam. --fx-start delays the first two
