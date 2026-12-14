@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { BackButton } from "@/components/BackButton";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, ImageOff, Loader2, Play, Search } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { AlertCircle, ImageOff, Loader2, Play, Search } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -980,14 +980,10 @@ export function TeamInfoPage({ event, userId, userName, devMode }: {
           <div className="mb-2 flex items-center gap-2">
             {fromMatch && !compare ? (
               // Back through history, so the dashboard reopens that match as it was
-              <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
-                <ArrowLeft className="h-4 w-4" />Match {fromMatch}
-              </Button>
+              <BackButton onClick={() => navigate(-1)} aria-label={`Back to match ${fromMatch}`} />
             ) : (
               // Back to the list keeps the first compared team picked.
-              <Button variant="ghost" size="sm" className="md:hidden" onClick={() => (compare ? setSlots([slots[0], null]) : setSelected(null))}>
-                <ArrowLeft className="h-4 w-4" />All teams
-              </Button>
+              <BackButton className="md:hidden" onClick={() => (compare ? setSlots([slots[0], null]) : setSelected(null))} aria-label="Back to all teams" />
             )}
             <div className="ml-auto flex items-center gap-2">
               <Label htmlFor="recent-matches" className="gap-1 text-xs">

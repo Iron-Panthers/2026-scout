@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { BackButton } from "@/components/BackButton";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Calendar, Gamepad2, Camera, Mail, Map as MapIcon, MessageCircle, Pencil, Save, Sparkles, Trash2, Trophy, X } from "lucide-react";
+import { Calendar, Gamepad2, Camera, Mail, Map as MapIcon, MessageCircle, Pencil, Save, Sparkles, Trash2, Trophy, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -351,17 +352,11 @@ export default function AvatarPage({
       <div className="max-w-xl mx-auto md:max-w-none px-4 py-5 space-y-5">
         {!embedded && (
           <div className="flex items-center gap-3 ml-5">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-2 px-2"
+            <BackButton
               // Your own profile goes back to the page you came from (never a game you visited from
               // its Games tab); someone else's goes back a page
               onClick={() => (routeUserId ? navigate(-1) : navigate(profileBackTarget()))}
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Button>
+            />
             <div className="flex items-center gap-2 ml-5">
               <Sparkles className="h-6 w-6 text-primary" />
               <div>

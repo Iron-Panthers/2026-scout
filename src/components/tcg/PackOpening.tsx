@@ -50,6 +50,8 @@ const SLIDE_MS = 600;
 /** Holding fast-forward runs everything this much quicker, stepping on by itself this often (ms). */
 const FAST = 0.35;
 const FAST_STEP_MS = 140;
+/** The longest fast-forward waits for the pulled cards' pictures to load (ms). */
+const IMAGES_WAIT_MS = 2500;
 /** How far a card has to be dragged to swipe it away (px). */
 const SWIPE_PX = 60;
 /** A cut let go past this far along finishes by itself; a shorter one springs back. */
@@ -114,7 +116,7 @@ function SecretSparks({ width }: { width: number }) {
       {/* A flash, then a rainbow shine sweeping across */}
       <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" style={{ borderRadius: radius }} aria-hidden>
         <div className="tcg-secret-flash absolute inset-0 bg-white" />
-        <div className="tcg-secret-prism absolute inset-0" />
+        <div className="tcg-secret-prism absolute inset-y-0" />
       </div>
       <SecretSparkBurst />
     </>
@@ -255,10 +257,14 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
   // Stable sort keeps the pull order within a rarity
   const [packs] = useState(() => pulled.map((pack) => [...pack].sort((a, b) => rarityIndex(a.card) - rarityIndex(b.card))));
   // Every pulled card's picture, loaded (and decoded) up front, so cards don't flicker in as they
-  // come up; fast-forward waits for them
+  // come up; fast-forward waits for them, but only so long (a picture that's slow, or whose
+  // decode never settles, as happens in some browsers, mustn't leave fast-forward dead)
   const [imagesReady, setImagesReady] = useState(false);
   useEffect(() => {
     let cancelled = false;
+    const ready = () => {
+      if (!cancelled) setImagesReady(true);
+    };
     const urls = [...new Set(packs.flat().map((pull) => pull.card.image_url).filter((url): url is string => !!url))];
     Promise.all(
       urls.map((url) => {
@@ -267,11 +273,11 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
         // One that fails to load just shows as it would have; it doesn't hold the rest up
         return image.decode().catch(() => undefined);
       })
-    ).then(() => {
-      if (!cancelled) setImagesReady(true);
-    });
+    ).then(ready);
+    const timeout = window.setTimeout(ready, IMAGES_WAIT_MS);
     return () => {
       cancelled = true;
+      window.clearTimeout(timeout);
     };
   }, [packs]);
   const multi = packs.length > 1;
@@ -295,6 +301,10 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
   // Fast-forward, while it's held
   const [fast, setFast] = useState(false);
   const fastRef = useRef(false);
+  // The speed the pack's cards came up together at, kept for that screen: letting go of
+  // fast-forward (or its button going, after a single pack) mustn't stretch their delays part
+  // way through, which pops them all in again
+  const [resultSpeed, setResultSpeed] = useState(1);
 
   // The page behind stays put while packs are being opened (it can't scroll under the overlay)
   useEffect(() => {
@@ -365,7 +375,10 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
       setDragX(0);
       setLeaving(0);
       if (hasNext) setIndex(index + 1);
-      else setStage("result");
+      else {
+        setResultSpeed(speed());
+        setStage("result");
+      }
     }, FLY_MS);
   };
 
@@ -433,7 +446,8 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
     }
   };
 
-  // Fast-forward: while it's held, each step happens by itself
+  // Fast-forward: while it's held, each step happens by itself. A step skipped because a finger
+  // was on the pack or card is tried again once it's lifted (hence cutting and swiping below)
   const autoStep = useEffectEvent(() => {
     if (!imagesReady) return;
     if (stage === "pack" && !cutting) finishCut(peel);
@@ -444,7 +458,7 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
     if (!fast) return;
     const timer = window.setTimeout(() => autoStep(), stage === "result" ? FAST_STEP_MS * 3 : FAST_STEP_MS);
     return () => window.clearTimeout(timer);
-  }, [fast, stage, index, packIndex, leaving, imagesReady]);
+  }, [fast, stage, index, packIndex, leaving, imagesReady, cutting, swiping]);
   const holdFast = (held: boolean) => {
     fastRef.current = held;
     setFast(held);
@@ -481,7 +495,7 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex select-none flex-col items-center gap-5 overscroll-contain bg-black/85 p-4 backdrop-blur-sm ${
+      className={`fixed inset-0 z-50 flex select-none flex-col items-center gap-5 overscroll-contain bg-black/85 p-4 pt-[calc(env(safe-area-inset-top)_+_1rem)] backdrop-blur-sm ${
         // Only the final list of every card pulled scrolls (inside the overlay); before that,
         // scroll gestures do nothing
         stage === "summary" ? "justify-start overflow-y-auto" : "touch-none justify-center overflow-hidden"
@@ -503,7 +517,7 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
       )}
 
       {multi && stage !== "summary" && (
-        <p className="absolute inset-x-0 top-0 z-20 p-4 text-center text-sm font-semibold tabular-nums text-white/80">
+        <p className="absolute inset-x-0 top-0 z-20 p-4 pt-[calc(env(safe-area-inset-top)_+_1rem)] text-center text-sm font-semibold tabular-nums text-white/80">
           Pack {packIndex + 1} / {packs.length}
         </p>
       )}
@@ -622,7 +636,7 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
         <div className="relative flex flex-col items-center gap-5">
           <div className="flex flex-wrap justify-center gap-3">
             {cards.map((pull, i) => (
-              <div key={i} className="tcg-pop relative" style={{ animationDelay: `${i * 90 * sp}ms` }}>
+              <div key={i} className="tcg-pop relative" style={{ animationDelay: `${i * 90 * resultSpeed}ms` }}>
                 <TcgCard card={pull.card} setSize={setSize} setCode={setCode} width={resultWidth} />
                 {pull.isNew && (
                   <span className="absolute -right-2 -top-2">
@@ -669,7 +683,7 @@ export function PackOpening({ packName, cardsPerPack, cover, art, setSize, setCo
       {stage !== "summary" && !(stage === "result" && !multi) && (
         <button
           type="button"
-          className={`absolute bottom-5 right-5 flex h-14 w-14 touch-none items-center justify-center rounded-full text-white ring-1 ring-white/30 transition-colors ${
+          className={`absolute bottom-[calc(env(safe-area-inset-bottom)_+_1.25rem)] right-5 flex h-14 w-14 touch-none items-center justify-center rounded-full text-white ring-1 ring-white/30 transition-colors ${
             fast ? "bg-white/35" : "bg-white/15"
           }`}
           onPointerDown={(e) => {

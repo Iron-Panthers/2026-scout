@@ -1,7 +1,6 @@
 import { useEffect } from "react";
+import { BackButton } from "@/components/BackButton";
 import { useSearchParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import CosmeticAvatar from "@/components/CosmeticAvatar";
 import { BugReportInbox } from "@/components/BugReportInbox";
 import { useAuth } from "@/contexts/AuthContext";
@@ -48,10 +47,7 @@ export default function BugReports() {
     <div className="min-h-screen bg-background my-5">
       <main className="container mx-auto flex h-[calc(100dvh-2.5rem)] max-w-3xl flex-col p-6">
         <div className="mb-4 flex items-center gap-2">
-          <Button variant="ghost" onClick={goBack}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back
-          </Button>
+          <BackButton onClick={goBack} />
           <h1 className="text-2xl font-bold">Bug Reporting</h1>
         </div>
 

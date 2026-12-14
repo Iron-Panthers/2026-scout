@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BackButton } from "@/components/BackButton";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Search, Send } from "lucide-react";
+import { Search, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -212,9 +213,7 @@ export default function Messages() {
   const threadPanel = openContact ? (
     <div className="flex min-h-0 min-w-0 flex-col">
       <div className="flex items-center gap-3 border-b border-border pb-3">
-        <Button variant="ghost" size="icon" className="md:hidden" onClick={() => open(null)} aria-label="Back to conversations">
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
+        <BackButton className="md:hidden" onClick={() => open(null)} aria-label="Back to conversations" />
         {/* Their picture and name open their profile */}
         <button
           type="button"
@@ -292,10 +291,7 @@ export default function Messages() {
     <div className="min-h-screen bg-background my-5">
       <main className="container mx-auto flex h-[calc(100dvh-2.5rem)] max-w-5xl flex-col p-6">
         <div className="mb-4 flex items-center gap-2">
-          <Button variant="ghost" onClick={goBack}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back
-          </Button>
+          <BackButton onClick={goBack} />
           <h1 className="text-2xl font-bold">Messages</h1>
         </div>
 

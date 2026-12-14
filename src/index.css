@@ -1185,13 +1185,16 @@ html {
   100% { opacity: 0; }
 }
 .tcg-secret-prism {
-  background: linear-gradient(115deg, transparent 22%, rgba(255, 80, 80, 0.45) 34%, rgba(255, 210, 90, 0.55) 42%, rgba(120, 255, 170, 0.45) 50%, rgba(110, 170, 255, 0.5) 58%, rgba(210, 120, 255, 0.45) 66%, transparent 78%);
+  /* 1.6x the card's width (sitting from 30% left of it), so the rainbow band is wider than the card */
+  left: -30%;
+  width: 160%;
+  background: linear-gradient(115deg, transparent 15%, rgba(255, 80, 80, 0.45) 29%, rgba(255, 210, 90, 0.55) 40%, rgba(120, 255, 170, 0.45) 50%, rgba(110, 170, 255, 0.5) 60%, rgba(210, 120, 255, 0.45) 71%, transparent 85%);
   mix-blend-mode: screen;
-  transform: translateX(-140%);
-  animation: tcg-secret-prism 1.3s ease-in-out 0.3s both;
+  transform: translateX(-120%);
+  animation: tcg-secret-prism 2.6s ease-in-out 0.3s both;
 }
 @keyframes tcg-secret-prism {
-  to { transform: translateX(140%); }
+  to { transform: translateX(120%); }
 }
 @media (prefers-reduced-motion: reduce) {
   .tcg-secret-spark,

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { BackButton } from "@/components/BackButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -21,7 +22,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { ArrowLeft, Loader2, RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDevMode } from "@/contexts/DevModeContext";
@@ -456,10 +457,7 @@ export default function PitScouting() {
   return (
     <div className="min-h-screen bg-background my-5">
       <main className="container mx-auto p-6 max-w-4xl">
-        <Button variant="ghost" className="mb-6" onClick={() => navigate(rescoutMode ? "/dashboard" : -1 as any)}>
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back
-        </Button>
+        <BackButton className="mb-6" onClick={() => navigate(rescoutMode ? "/dashboard" : -1 as any)} />
 
         <h1 className="text-4xl font-bold mb-8">
           {rescoutMode ? (

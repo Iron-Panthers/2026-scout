@@ -1,5 +1,5 @@
-import { ArrowLeft, Play } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Play } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
 import { useNavigate } from "react-router-dom";
 import type { GameDefinition } from "@/types";
 import { FrcdleGame } from "@/components/FrcdleGame";
@@ -44,10 +44,7 @@ export function GamePlayer({ game, onClose, startUrl, onStartWithoutConfig, onPo
           safe-area padding; pad for the notch / status bar here instead. */}
       <div className="relative flex items-center justify-between px-3 pb-2 pt-[calc(env(safe-area-inset-top)_+_0.5rem)] border-b border-border bg-background shrink-0">
         {/* The same back button as every game's (ScouTCG's too) */}
-        <Button variant="outline" size="sm" className="gap-1.5 rounded-md hover:border-secondary hover:bg-secondary hover:text-secondary-foreground" onClick={onClose} aria-label="Close game and go back to games">
-          <ArrowLeft className="h-4 w-4" />
-          Games
-        </Button>
+        <BackButton onClick={onClose} aria-label="Close game and go back to games" />
 
         <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-sm font-medium text-muted-foreground">{game.name}</span>
 

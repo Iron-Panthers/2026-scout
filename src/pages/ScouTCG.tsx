@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
+import { BackButton } from "@/components/BackButton";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Coins, Layers } from "lucide-react";
+import { Coins, Layers } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDevMode } from "@/contexts/DevModeContext";
@@ -50,10 +50,7 @@ export default function ScouTCG() {
       <div className="mx-auto max-w-6xl space-y-5 px-4 py-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Button variant="outline" size="sm" className="gap-1.5 rounded-md hover:border-secondary hover:bg-secondary hover:text-secondary-foreground" onClick={() => navigate("/profile?view=games")}>
-              <ArrowLeft className="h-4 w-4" />
-              Games
-            </Button>
+            <BackButton onClick={() => navigate("/profile?view=games")} aria-label="Back to games" />
             <div className="flex items-center gap-2">
               <Layers className="h-6 w-6 text-primary" />
               <span className="text-2xl font-bold">ScouTCG</span>

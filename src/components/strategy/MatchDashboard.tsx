@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BackButton } from "@/components/BackButton";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, ChevronsUpDown, ImageOff, Loader2, Play, Plus, X } from "lucide-react";
+import { AlertCircle, ChevronsUpDown, ImageOff, Loader2, Play, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -863,15 +864,9 @@ export function MatchDashboard({ event, userId, userName, devMode, toolbarSlot, 
     <div className="flex min-w-0 items-center gap-2">
       {fromTeam ? (
         // Back through history, so the team's page comes back as it was
-        <Button variant="outline" size="sm" className="shrink-0 gap-1.5" onClick={() => navigate(-1)}>
-          <ArrowLeft className="h-4 w-4" />
-          Team {fromTeam}
-        </Button>
+        <BackButton className="shrink-0" onClick={() => navigate(-1)} aria-label={`Back to team ${fromTeam}`} />
       ) : (
-        <Button variant="outline" size="sm" className="shrink-0 gap-1.5" onClick={showAllMatches}>
-          <ArrowLeft className="h-4 w-4" />
-          All matches
-        </Button>
+        <BackButton className="shrink-0" onClick={showAllMatches} aria-label="Back to all matches" />
       )}
       {match && (match.videos.length > 0 || editableVideos) && (
         <Button variant="outline" size="sm" className="shrink-0 gap-1.5" onClick={() => setVideoOpen(true)}>

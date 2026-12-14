@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { BackButton } from "@/components/BackButton";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Coins, Loader2, Minus, Plus, Sparkles } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Coins, Loader2, Minus, Plus, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -213,10 +214,7 @@ export default function TcgCardPage() {
 
   const header = (
     <div className="flex items-center justify-between gap-3">
-      <Button variant="ghost" size="sm" className="gap-2 px-2" onClick={back}>
-        <ArrowLeft className="h-4 w-4" />
-        Binder
-      </Button>
+      <BackButton onClick={back} aria-label="Back to binder" />
       {isOwn && (
         <Badge variant="outline" className="gap-1.5 border-yellow-500/40 bg-yellow-500/10 text-sm font-semibold text-yellow-400">
           <Coins className="h-3.5 w-3.5" />

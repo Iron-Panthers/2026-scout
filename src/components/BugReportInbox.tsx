@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Bug, CheckCircle2, CircleDot, MessageSquare, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
+import { Bug, CheckCircle2, CircleDot, MessageSquare, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -211,9 +212,7 @@ export function BugReportInbox({ openKey, onOpen, onBack, userId, isDeveloper, n
     return (
       <div className="flex min-h-0 flex-col">
         <div className="flex items-start gap-2 border-b border-border pb-3">
-          <Button variant="ghost" size="icon" onClick={() => onOpen(BUG_INBOX_KEY)} aria-label="Back to Bug Reporting">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
+          <BackButton onClick={() => onOpen(BUG_INBOX_KEY)} aria-label="Back to Bug Reporting" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-semibold break-words">{report.title}</p>
@@ -333,9 +332,7 @@ export function BugReportInbox({ openKey, onOpen, onBack, userId, isDeveloper, n
   return (
     <div className="flex min-h-0 flex-col">
       <div className="flex items-center gap-3 border-b border-border pb-3">
-        <Button variant="ghost" size="icon" className="md:hidden" onClick={onBack} aria-label="Back to conversations">
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
+        <BackButton className="md:hidden" onClick={onBack} aria-label="Back to conversations" />
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-500/15 text-red-400">
           <Bug className="h-5 w-5" />
         </div>

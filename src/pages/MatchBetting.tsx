@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { BackButton } from "@/components/BackButton";
 import { useParams, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft, Coins, WifiOff, CheckCircle2, XCircle, Loader2, Zap, Clock,
+  Coins, WifiOff, CheckCircle2, XCircle, Loader2, Zap, Clock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,8 +39,9 @@ interface OddsChartProps {
 }
 
 function OddsChart({ history, isLive }: OddsChartProps) {
-  const W = 500, H = 180;
-  const PL = 36, PR = 14, PT = 12, PB = 28;
+  const W = 500, H = 158;
+  // Room on the right for the current percentages ("100%" at most)
+  const PL = 36, PR = 24, PT = 12, PB = 6;
   const cw = W - PL - PR, ch = H - PT - PB;
 
   const pts = history.length >= 2
@@ -67,7 +69,14 @@ function OddsChart({ history, isLive }: OddsChartProps) {
   const dotX = px(n - 1), dotY = py(last.redPct);
 
   return (
-    <div className="relative">
+    <div>
+      {/* Its own row above the chart, so it never sits on it */}
+      {isLive && (
+        <div className="mb-1 flex items-center justify-end gap-1 text-[10px] font-semibold text-green-400">
+          <span className="h-1.5 w-1.5 rounded-full bg-green-400 animate-pulse" />
+          LIVE
+        </div>
+      )}
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto select-none" aria-label="Odds history">
         <rect x={PL} y={PT} width={cw} height={ch} fill="#0f172a" rx="4" />
         <path d={redD} fill="rgba(220,38,38,0.28)" />
@@ -96,20 +105,7 @@ function OddsChart({ history, isLive }: OddsChartProps) {
         <text x={PL + cw + 3} y={PT + ch - 2} fontSize="8" fill="rgba(37,99,235,0.85)">
           {Math.round(100 - last.redPct)}%
         </text>
-
-        <text x={PL + cw / 2} y={H - 6} textAnchor="middle" fontSize="9" fill="#475569">
-          {history.length <= 1
-            ? "No bets yet — starting at 50/50"
-            : `${history.length - 1} bet${history.length - 1 === 1 ? "" : "s"} placed`}
-        </text>
       </svg>
-
-      {isLive && (
-        <span className="absolute top-1 right-1 flex items-center gap-1 text-[10px] text-green-400 font-semibold">
-          <span className="h-1.5 w-1.5 rounded-full bg-green-400 animate-pulse" />
-          LIVE
-        </span>
-      )}
     </div>
   );
 }
@@ -137,7 +133,7 @@ function PredictionBar({ m13Match }: PredictionBarProps) {
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span className="font-medium text-red-400">
-          match13: Red {rp.toFixed(1)}%
+          Red {rp.toFixed(1)}%
         </span>
         <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${flavorColor[flavor]}`}>
           {label}
@@ -986,9 +982,7 @@ export default function MatchBetting() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={() => navigate("/dashboard")}>
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
+            <BackButton onClick={() => navigate("/dashboard")} />
             <div>
               <h1 className="text-xl font-bold">{match.name}</h1>
               {event && <p className="text-xs text-muted-foreground">{event.name}</p>}

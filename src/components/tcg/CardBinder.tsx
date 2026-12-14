@@ -65,6 +65,11 @@ export function CardBinder({ userId, isOwn }: { userId: string; isOwn: boolean }
   }
 
   const nameOf = (packId: string) => loaded.packs[packId]?.name ?? setCodeFor(packId);
+  // Stands in for the secret set in the pack select: the first secret rare they pulled (the
+  // binder's counts are in pull order)
+  const secretCards = loaded.cards.filter((card) => card.pack_id === SECRET_PACK_ID);
+  const firstSecretId = [...loaded.counts.keys()].find((id) => secretCards.some((card) => card.id === id));
+  const firstSecret = secretCards.find((card) => card.id === firstSecretId);
   // A set picked before isn't one this binder has (e.g. another person's): every set again
   const shownSet = packFilter && sets.some((set) => set.packId === packFilter) ? packFilter : null;
   // A card opens on its own page (someone else's, to look at only), whose arrows step through the
@@ -102,7 +107,9 @@ export function CardBinder({ userId, isOwn }: { userId: string; isOwn: boolean }
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap justify-center gap-3 sm:justify-start">
+            {/* As many 150px columns as fit, the whole grid centered on the screen (a short last row
+                still lines up under the rows above) */}
+            <div className="grid grid-cols-[repeat(auto-fill,150px)] justify-center gap-3">
               {set.cards.map((card) => {
                 const count = loaded.counts.get(card.id) ?? 0;
                 // Not pulled yet: a hollow frame in its place, with just its number
@@ -161,14 +168,18 @@ export function CardBinder({ userId, isOwn }: { userId: string; isOwn: boolean }
                 onClick={() => pick(set.packId)}
                 className={`flex flex-col items-center gap-2 rounded-xl p-2 transition-colors hover:bg-accent ${shownSet === set.packId ? "ring-2 ring-primary" : ""}`}
               >
-                <TcgPackArt
-                  name={nameOf(set.packId)}
-                  // The secret set isn't a pack anyone opens, so it has no card count
-                  cardsPerPack={set.secret ? undefined : loaded.packs[set.packId]?.cardsPerPack}
-                  cover={packCover(set.packId, set.cards)}
-                  art={PACK_ART[set.packId]}
-                  width={120}
-                />
+                {/* The secret set isn't a pack anyone opens, so it's shown as their first secret rare instead */}
+                {set.secret && firstSecret ? (
+                  <TcgCard card={firstSecret} setSize={secretCards.length} setCode={setCodeFor(SECRET_PACK_ID)} width={120} />
+                ) : (
+                  <TcgPackArt
+                    name={nameOf(set.packId)}
+                    cardsPerPack={set.secret ? undefined : loaded.packs[set.packId]?.cardsPerPack}
+                    cover={packCover(set.packId, set.cards)}
+                    art={PACK_ART[set.packId]}
+                    width={120}
+                  />
+                )}
                 <span className="max-w-[120px] text-center text-sm font-medium">{nameOf(set.packId)}</span>
               </button>
             ))}

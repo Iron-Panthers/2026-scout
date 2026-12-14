@@ -1,4 +1,5 @@
 import { useAuth } from "@/contexts/AuthContext";
+import { BackButton } from "@/components/BackButton";
 import { getMatchTeam } from "@/lib/blueAlliance";
 import { getEvents, getMatch } from "@/lib/matches";
 import { TeamImage } from "@/components/TeamImage";
@@ -22,7 +23,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Lock, Coins } from "lucide-react";
+import { Lock, Coins } from "lucide-react";
 import type { GameDefinition, GameProfile } from "@/types";
 import { GAMES as ALL_GAMES } from "@/config/games";
 import { getGameProfile, purchaseGame } from "@/lib/gameProfiles";
@@ -434,10 +435,7 @@ export default function ScoutConfig() {
     >
       {/* Back Button */}
       <div className="w-full max-w-sm mx-auto mb-4">
-        <Button variant="ghost" size="sm" onClick={() => navigate(isGuest ? "/guest" : "/dashboard")}>
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Dashboard
-        </Button>
+        <BackButton onClick={() => navigate(isGuest ? "/guest" : "/dashboard")} aria-label="Back to Dashboard" />
       </div>
 
       <div className="flex-1 flex flex-col items-center space-y-3 pb-16">

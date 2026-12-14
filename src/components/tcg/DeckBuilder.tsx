@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Loader2, Minus, Plus, Save, Trash2 } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
+import { Loader2, Minus, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useDevMode } from "@/contexts/DevModeContext";
 import { useToast } from "@/hooks/use-toast";
@@ -11,6 +13,7 @@ import {
   deleteTcgDeck,
   getTcgDecks,
   isRobotCard,
+  pruneDeck,
   saveTcgDeck,
   SCOUTCG_DECK_SIZE,
   SCOUTCG_MAX_COPIES,
@@ -45,6 +48,8 @@ export function DeckBuilder({ userId }: { userId: string }) {
   const [loaded, setLoaded] = useState<{ for: string; cards: Card_[]; owned: Map<string, number>; decks: TcgDeck[] } | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
+  // Asking before the deck being edited is deleted
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   // The card pulled up by pressing and holding it, and the hold in progress
   const [viewing, setViewing] = useState<Card_ | null>(null);
   // A card in the deck held to give it an effect (the full-screen effects page)
@@ -54,8 +59,16 @@ export function DeckBuilder({ userId }: { userId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getAllTcgCards(), getBinder(userId, devMode), getTcgDecks(userId)]).then(([cards, owned, decks]) => {
+    Promise.all([getAllTcgCards(), getBinder(userId, devMode), getTcgDecks(userId)]).then(([cards, owned, saved]) => {
       if (cancelled) return;
+      // Cards no longer owned just come out of the decks (and those decks are saved that way)
+      const byId = new Map(cards.map((card) => [card.id, card]));
+      const decks = saved.map((deck) => {
+        const card_ids = pruneDeck(deck.card_ids, byId, owned);
+        if (card_ids.length === deck.card_ids.length) return deck;
+        saveTcgDeck(userId, { id: deck.id, name: deck.name, card_ids }).catch((error) => console.error("Error trimming deck:", error));
+        return { ...deck, card_ids };
+      });
       setLoaded({ for: `${userId}:${devMode}`, cards, owned, decks });
       setDraft(null);
     });
@@ -93,7 +106,8 @@ export function DeckBuilder({ userId }: { userId: string }) {
   }
 
   async function remove() {
-    if (!draft?.id || !window.confirm(`Delete "${draft.name}"?`)) return;
+    setConfirmingDelete(false);
+    if (!draft?.id) return;
     try {
       await deleteTcgDeck(userId, draft.id);
       setLoaded((prev) => (prev ? { ...prev, decks: prev.decks.filter((deck) => deck.id !== draft.id) } : prev));
@@ -306,10 +320,7 @@ export function DeckBuilder({ userId }: { userId: string }) {
   return (
     <div className="space-y-4">
       {/* Back to the list of decks */}
-      <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setDraft(null)}>
-        <ArrowLeft className="h-4 w-4" />
-        Decks
-      </Button>
+      <BackButton onClick={() => setDraft(null)} aria-label="Back to decks" />
     <div className="flex flex-col gap-4 lg:flex-row">
       {/* The deck */}
       <Card className="lg:w-96 lg:shrink-0 lg:self-start">
@@ -333,11 +344,29 @@ export function DeckBuilder({ userId }: { userId: string }) {
               Save
             </Button>
             {draft.id && (
-              <Button variant="outline" size="icon" onClick={remove} aria-label="Delete deck">
+              <Button variant="outline" size="icon" onClick={() => setConfirmingDelete(true)} aria-label="Delete deck">
                 <Trash2 className="h-4 w-4" />
               </Button>
             )}
           </div>
+          <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
+            <DialogContent className="max-w-sm">
+              <DialogHeader>
+                <DialogTitle>Delete deck?</DialogTitle>
+                <DialogDescription>
+                  "{draft.name.trim() || "Untitled deck"}" will be deleted. Your cards stay in your binder.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter className="gap-2">
+                <Button variant="outline" onClick={() => setConfirmingDelete(false)}>
+                  Cancel
+                </Button>
+                <Button variant="destructive" onClick={() => void remove()}>
+                  Delete
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </CardContent>
       </Card>
 
@@ -360,10 +389,15 @@ export function DeckBuilder({ userId }: { userId: string }) {
           setSize={setSizes.get(upgrading.pack_id) ?? 0}
           userId={userId}
           onClose={() => setUpgrading(null)}
-          // Upgrading spends copies, so fewer may be left to put in decks
-          onCountChange={(count) =>
-            setLoaded((prev) => (prev ? { ...prev, owned: new Map(prev.owned).set(upgrading.id, count) } : prev))
-          }
+          // Upgrading spends copies, so fewer may be left to put in decks: any over that come
+          // straight out (the server trims the saved decks the same way)
+          onCountChange={(count) => {
+            const owned = new Map(loaded.owned).set(upgrading.id, count);
+            setLoaded((prev) =>
+              prev ? { ...prev, owned, decks: prev.decks.map((deck) => ({ ...deck, card_ids: pruneDeck(deck.card_ids, cardsById, owned) })) } : prev
+            );
+            setDraft((prev) => (prev ? { ...prev, card_ids: pruneDeck(prev.card_ids, cardsById, owned) } : prev));
+          }}
         />
       )}
 
