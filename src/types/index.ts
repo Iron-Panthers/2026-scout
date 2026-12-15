@@ -1,3 +1,5 @@
+import type { PitMapLayout } from "@/lib/pitMapBoxes";
+
 // Scout/User Types
 export interface Scout {
   id: string; // Changed from number to string (UUID from database)
@@ -42,6 +44,9 @@ export interface Event {
   start_date: string | null;
   end_date: string | null;
   scouting_map_url: string | null; // URL to the scouting map image
+  // Where each team's pit is on that map, found from the numbers printed on it (lib/pitMap);
+  // for another map (imageUrl not the current one) it's out of date and found again
+  pit_map_layout?: PitMapLayout | null;
   // Scouters assigned per robot each match: 2 = primary + co-scout, 1 = primary only.
   // Missing on sandbox events created before the setting existed; treat that as 2.
   scouters_per_robot?: 1 | 2;

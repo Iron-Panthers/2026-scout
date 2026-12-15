@@ -1353,3 +1353,19 @@ html {
     animation-duration: 0.01s;
   }
 }
+
+/* The pit map's location marker landing on a team: dropping in from above with a little bounce,
+   from its tip */
+.pit-marker-pop {
+  transform-origin: 50% 100%;
+  animation: pit-marker-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes pit-marker-pop {
+  0% { opacity: 0; scale: 0.2; translate: 0 -60%; }
+  55% { opacity: 1; scale: 1.15; translate: 0 4%; }
+  75% { scale: 0.95; translate: 0 0; }
+  100% { opacity: 1; scale: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pit-marker-pop { animation: none; }
+}

@@ -2,14 +2,6 @@ import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -17,8 +9,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, X, CheckCircle2, Pencil, Trash2, AlertTriangle } from "lucide-react";
+import { Loader2, X, Pencil, Trash2, AlertTriangle, RotateCcw, UserPlus } from "lucide-react";
+import { PitMap } from "@/components/PitMap";
 import { getEventTeams, type TBATeamSimple } from "@/lib/blueAlliance";
 import {
   getPitAssignmentsForEvent,
@@ -246,7 +238,7 @@ export function PitScoutingAssignmentsTab({
         console.log(user, profile, loading, editPhoto)
         if (!user) throw new Error("Not signed in");
 
-        const { publicUrl } = await uploadPitPhoto(editPhoto, user.id, events.find(e => e.id === selectedEvent)?.event_code || "", Number(assigningTeam));
+        const { publicUrl } = await uploadPitPhoto(editPhoto, user.id, events.find(e => e.id === selectedEvent)?.event_code || "", editTarget.team_num);
         photoUrl = publicUrl;
       }
 
@@ -335,6 +327,60 @@ export function PitScoutingAssignmentsTab({
     return !!assignment?.scouter_id && !!submission && assignment.updated_at > submission.updated_at;
   };
 
+  // Scouts' names by id, for who a team's assigned to
+  const scoutNames = new Map(availableScouts.map((scout) => [scout.id, scout.name || "Unknown"]));
+
+  // A team's buttons in its popup: assign (or reassign, or take off) a scout until it's scouted;
+  // after that, assign a rescout, edit or delete the submission (or call off a pending rescout)
+  const teamActions = (teamNumber: number) => {
+    const isSubmitted = submittedTeams.has(teamNumber);
+    const scout = getAssignedScout(teamNumber);
+    const small = "h-7 px-2 text-xs";
+    if (!isSubmitted) {
+      return (
+        <>
+          <Button size="sm" className={small} onClick={() => openAssignDialog(teamNumber)}>
+            <UserPlus className="mr-1 h-3.5 w-3.5" />
+            {scout ? "Reassign" : "Assign"}
+          </Button>
+          {scout && (
+            <Button size="sm" variant="outline" className={small} onClick={() => handleClearAssignment(teamNumber)}>
+              <X className="mr-1 h-3.5 w-3.5" />
+              Unassign
+            </Button>
+          )}
+        </>
+      );
+    }
+    return (
+      <>
+        <Button
+          size="sm"
+          variant="outline"
+          className={`${small} border-yellow-600/50 text-yellow-600 hover:bg-yellow-500/10 dark:text-yellow-400`}
+          onClick={() => setRescoutTeam(teamNumber)}
+        >
+          <RotateCcw className="mr-1 h-3.5 w-3.5" />
+          Assign rescout
+        </Button>
+        {scout && hasPendingRescout(teamNumber) && (
+          <Button size="sm" variant="outline" className={small} onClick={() => handleClearAssignment(teamNumber)}>
+            <X className="mr-1 h-3.5 w-3.5" />
+            Cancel rescout
+          </Button>
+        )}
+        <Button size="sm" variant="outline" className={small} onClick={() => handleEditClick(teamNumber)}>
+          <Pencil className="mr-1 h-3.5 w-3.5" />
+          Edit
+        </Button>
+        <Button size="sm" variant="outline" className={`${small} text-destructive hover:text-destructive`} onClick={() => handleDeleteClick(teamNumber)}>
+          <Trash2 className="mr-1 h-3.5 w-3.5" />
+          Delete
+        </Button>
+      </>
+    );
+  };
+
   if (isAllEvents) {
     return (
       <div className="rounded-lg border border-border bg-card p-8 text-center">
@@ -376,7 +422,7 @@ export function PitScoutingAssignmentsTab({
         <div>
           <h2 className="text-2xl font-bold">Pit Scouting Assignments</h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Assign scouts to teams for pit scouting at {currentEvent.name}
+            Hover a team on the map (or tap it) to assign, rescout, edit or delete at {currentEvent.name}
             {teams.length > 0 && (
               <span className="ml-2 text-green-400 font-medium">
                 — {submittedTeams.size}/{teams.length} submitted
@@ -389,143 +435,24 @@ export function PitScoutingAssignmentsTab({
         )}
       </div>
 
-      {!loadingTeams && teams.length === 0 && (
-        <div className="p-8 text-center">
-          <p className="text-muted-foreground">
-            No teams found for event code{" "}
-            <span className="font-mono">{currentEvent.event_code}</span>. The
-            event may not be listed on TBA yet.
-          </p>
-        </div>
-      )}
-
-      {teams.length > 0 && (
-        <div className="overflow-auto max-h-[70vh]">
-          <Table noWrapper>
-            <TableHeader className="sticky top-0 bg-card z-20 shadow-sm">
-              <TableRow>
-                <TableHead className="w-28 font-semibold">Team #</TableHead>
-                <TableHead className="font-semibold">Team Name</TableHead>
-                <TableHead className="font-semibold">Location</TableHead>
-                <TableHead className="font-semibold">Status</TableHead>
-                <TableHead className="w-32 text-right font-semibold">
-                  Actions
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {teams.map((team) => {
-                const scout = getAssignedScout(team.team_number);
-                const submittedBy = submittedTeams.get(team.team_number);
-                const isSubmitted = submittedBy !== undefined;
-                return (
-                  <TableRow
-                    key={team.team_number}
-                    className={isSubmitted ? "bg-green-950/30" : undefined}
-                  >
-                    <TableCell className="font-mono font-bold">
-                      <div className="flex items-center gap-2">
-                        {isSubmitted && (
-                          <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
-                        )}
-                        {team.team_number}
-                      </div>
-                    </TableCell>
-                    <TableCell>{team.nickname}</TableCell>
-                    <TableCell className="text-muted-foreground text-sm">
-                      {[team.city, team.state_prov]
-                        .filter(Boolean)
-                        .join(", ") || "—"}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-col gap-1">
-                        {isSubmitted ? (
-                          <Badge className="bg-green-700/30 text-green-400 border-green-600/40 border w-fit">
-                            ✓ {submittedBy}
-                          </Badge>
-                        ) : scout ? (
-                          <Badge
-                            variant="outline"
-                            className="bg-muted/30 text-foreground border-border w-fit"
-                          >
-                            {scout.name || "Unknown"}
-                          </Badge>
-                        ) : (
-                          <span className="text-muted-foreground text-sm">
-                            Unassigned
-                          </span>
-                        )}
-                        {isSubmitted && scout && hasPendingRescout(team.team_number) && (
-                          <Badge className="bg-yellow-700/30 text-yellow-400 border-yellow-600/40 border w-fit">
-                            Rescout: {scout.name || "Unknown"}
-                          </Badge>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        {isSubmitted && (
-                          <>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleEditClick(team.team_number)}
-                              className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                              title="Edit pit scouting data"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleDeleteClick(team.team_number)}
-                              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                              title="Delete pit scouting submission"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </>
-                        )}
-                        {!isSubmitted && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openAssignDialog(team.team_number)}
-                          >
-                            Assign
-                          </Button>
-                        )}
-                        {isSubmitted && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="border-yellow-600/50 text-yellow-400 hover:bg-yellow-900/30"
-                            onClick={() => setRescoutTeam(team.team_number)}
-                          >
-                            Assign Rescout
-                          </Button>
-                        )}
-                        {scout && (!isSubmitted || hasPendingRescout(team.team_number)) && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              handleClearAssignment(team.team_number)
-                            }
-                            className="text-muted-foreground hover:text-destructive"
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+      {/* The pit map: hover (or tap) a team for who's on it and what can be done */}
+      <div className="p-4">
+        {currentEvent.scouting_map_url ? (
+          <PitMap
+            event={currentEvent}
+            userId={user?.id}
+            devUserId={user?.id && isDevEventId(currentEvent.id) ? user.id : undefined}
+            scoutNames={scoutNames}
+            renderActions={teamActions}
+          />
+        ) : (
+          <div className="flex aspect-video items-center justify-center rounded-lg border-2 border-dashed border-border bg-muted p-6 text-center">
+            <p className="text-muted-foreground">
+              No pit map yet. Upload one in Event Information to manage pit scouting here.
+            </p>
+          </div>
+        )}
+      </div>
 
       <ScoutAssignmentDialog
         open={dialogOpen}
@@ -658,13 +585,13 @@ export function PitScoutingAssignmentsTab({
           <DialogFooter>
             {editConfirming ? (
               <>
-                `<Button
+                <Button
                   variant="outline"
                   onClick={() => setEditConfirming(false)}
                   disabled={isSaving}
                 >
                   Back to Edit
-                </Button>`
+                </Button>
                 <Button onClick={handleEditConfirm} disabled={isSaving}>
                   {isSaving ? (
                     <>
