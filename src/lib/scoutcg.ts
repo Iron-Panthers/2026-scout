@@ -39,6 +39,21 @@ export interface TcgDeck {
  * Everything wrong with a deck, for the deck builder and (later) the match lobby; empty when
  * it can be played. `owned` is the player's binder (copies per card id).
  */
+/**
+ * A deck's cards less any the player no longer has (exchanged or spent, or the card itself gone):
+ * in order, only as many copies of each as they still own. The server trims saved decks the same
+ * way when cards are lost.
+ */
+export function pruneDeck(cardIds: string[], cardsById: Map<string, TcgCard>, owned: Map<string, number>): string[] {
+  const kept = new Map<string, number>();
+  return cardIds.filter((id) => {
+    const n = (kept.get(id) ?? 0) + 1;
+    if (!cardsById.has(id) || n > (owned.get(id) ?? 0)) return false;
+    kept.set(id, n);
+    return true;
+  });
+}
+
 export function deckProblems(cardIds: string[], cardsById: Map<string, TcgCard>, owned: Map<string, number>): string[] {
   const problems: string[] = [];
   const copies = new Map<string, number>();

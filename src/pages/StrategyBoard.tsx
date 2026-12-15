@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { BackButton } from "@/components/BackButton";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronRight, Loader2, PencilRuler, Send } from "lucide-react";
+import { ChevronRight, Loader2, PencilRuler, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import UserProfileMenu from "@/components/UserProfileMenu";
@@ -289,9 +290,7 @@ function MatchBoard({ userId, matchKey }: { userId: string | null; matchKey: str
 
   const renderHeader = (actions?: ReactNode) => (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={goBack} aria-label="Back" title="Back">
-        <ArrowLeft className="h-4 w-4" />
-      </Button>
+      <BackButton onClick={goBack} />
       <h1 className="whitespace-nowrap text-sm font-semibold sm:text-base">{match?.name ?? "Strategy Board"}</h1>
       <div className="flex gap-0.5 rounded-md border bg-card p-0.5">
         {BOARD_PAGES.map((page) => (

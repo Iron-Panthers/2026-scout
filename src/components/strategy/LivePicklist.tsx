@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BackButton } from "@/components/BackButton";
 import {
   DndContext,
   DragOverlay,
@@ -12,7 +13,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, useSortable, arrayMove, rectSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Equal, Clapperboard, Loader2, MessageCircle, MessageSquareText, Send, Square, Undo2, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, Equal, Clapperboard, Loader2, MessageCircle, MessageSquareText, Send, Square, Undo2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -1351,10 +1352,7 @@ export function LivePicklist({ event, teams, userId, userName, devMode, live, on
       {/* On phones, two rows: Picklist and Suggestions on top, End and Picklists/Compile below. */}
       <div className="mb-2 grid grid-cols-[auto_1fr] items-center gap-2 sm:flex sm:flex-wrap">
         <div className="flex items-center gap-2">
-          <Button variant="outline" className="gap-1.5" onClick={onExit} title="Back to your picklist. The live picklist keeps running.">
-            <ArrowLeft className="h-4 w-4" />
-            Picklist
-          </Button>
+          <BackButton onClick={onExit} title="Back to your picklist. The live picklist keeps running." />
           <LiveStatus />
         </div>
 
@@ -1731,10 +1729,7 @@ export function LivePicklistViewer({ event, teams, live, userId, onExit, onTeamC
         />
       )}
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Button variant="outline" className="gap-1.5" onClick={onExit}>
-          <ArrowLeft className="h-4 w-4" />
-          Picklist
-        </Button>
+        <BackButton onClick={onExit} aria-label="Back to picklist" />
         <LiveStatus />
       </div>
       <div className="mb-3">

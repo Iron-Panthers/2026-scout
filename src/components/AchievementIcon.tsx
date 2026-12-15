@@ -1,6 +1,7 @@
 import {
   Bug,
   CalendarDays,
+  Cat,
   ClipboardCheck,
   Crown,
   Dices,
@@ -47,6 +48,7 @@ const ICONS: Record<AchievementIconName, LucideIcon> = {
   message: MessageCircle,
   cards: Layers,
   skull: Skull,
+  cat: Cat,
 };
 
 /** An achievement's badge: coloured when earned, greyed out when not. */

@@ -8,6 +8,7 @@ import {
   isDevPitSubmissionId,
   updateDevPitSubmission,
 } from "./devMode";
+import { requestAchievementCheck } from "./achievementEvents";
 import type { PitScoutingSubmission, PitScoutingFormData } from "@/types/pitScouting";
 
 /**
@@ -36,9 +37,11 @@ export async function submitPitScouting(
   // Sandbox events aren't in Supabase (the insert would violate its event foreign key); keep these locally.
   if (isDevEventId(eventId) && scouterId) {
     formData.event_code = getDevEvent(scouterId, eventId).event_code || "UNKNOWN";
-    return addDevPitSubmission(scouterId, {
+    const created = addDevPitSubmission(scouterId, {
       team_num: teamNum, event_id: eventId, scouter_name: scouterName, pit_data: formData, photo_url: photoUrl, schema_version: PIT_SCHEMA_VERSION,
     });
+    requestAchievementCheck(); // the pit scouting achievements
+    return created;
   }
   formData.event_code = (await getEvents()).find((e) => e.id === eventId)?.event_code || "UNKNOWN";
 
@@ -60,6 +63,7 @@ export async function submitPitScouting(
     throw new Error(`Failed to submit pit scouting: ${error.message}`);
   }
 
+  requestAchievementCheck(); // the pit scouting achievements
   return data;
 }
 

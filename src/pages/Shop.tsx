@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
+import { BackButton } from "@/components/BackButton";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Coins, ShoppingBag, CheckCircle2, Package, ChevronLeft, ChevronRight, List } from "lucide-react";
+import { Coins, ShoppingBag, CheckCircle2, Package, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -375,10 +376,7 @@ export default function Shop({
         {!embedded && (
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3 ml-5">
-              <Button variant="ghost" size="sm" className="gap-2 px-2" onClick={() => navigate(-1)}>
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </Button>
+              <BackButton onClick={() => navigate(-1)} />
               <div className="flex items-center gap-2 ml-5">
                 <ShoppingBag className="h-6 w-6 text-primary" />
                 <div>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -39,10 +39,7 @@ export function RescoutConfig({ teamNumber, submission, onCancel, onContinue }: 
   return (
     <div className="rounded-lg border border-border bg-card">
       <div className="p-4 border-b border-border space-y-3">
-        <Button variant="ghost" size="sm" onClick={onCancel}>
-          <ArrowLeft className="h-4 w-4 mr-1" />
-          Back to assignments
-        </Button>
+        <BackButton onClick={onCancel} aria-label="Back to assignments" />
         <div>
           <h2 className="text-2xl font-bold">Rescout Config — Team {teamNumber}</h2>
           <p className="text-sm text-muted-foreground mt-1">

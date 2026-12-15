@@ -160,7 +160,12 @@ export function binderOrder(
  */
 export async function getBinder(userId: string, sandbox = false): Promise<Map<string, number>> {
   if (sandbox) return new Map(Object.entries(getDevTcgBinder(userId)));
-  const { data, error } = await supabase.from("user_tcg_cards").select("card_id, count").eq("user_id", userId);
+  // In the order they were first pulled (the map keeps it), as the sandbox's does
+  const { data, error } = await supabase
+    .from("user_tcg_cards")
+    .select("card_id, count")
+    .eq("user_id", userId)
+    .order("first_pulled_at", { ascending: true });
   if (error) {
     console.error("Error loading card binder:", error);
     return new Map();
