@@ -17,7 +17,7 @@ type Pack = TcgPack & { cards: TcgCard[]; secretCards: TcgCard[] };
 const BULK_PACKS = 10;
 
 /** The achievement for collecting every card in a set. */
-const SET_ACHIEVEMENTS: Record<string, string> = { mttd26: "mad_collector" };
+const SET_ACHIEVEMENTS: Record<string, string> = { mttd26: "mad_collector", ip26: "dedication" };
 
 const coverOf = (pack: Pack) => packCover(pack.id, pack.cards);
 
