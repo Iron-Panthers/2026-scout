@@ -81,7 +81,9 @@ export function PitMap({
   const lingerTimer = useRef<number | null>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   // Who each team's open pit scouting assignment is for (assignments go once they're done)
-  const [assignedTo, setAssignedTo] = useState<Map<number, string | null>>(new Map());
+  const [assignmentRows, setAssignmentRows] = useState<Map<number, { scouterId: string | null; updatedAt: string }>>(new Map());
+  // When each team was last pit scouted, to tell a rescout (assigned after it) from a done assignment
+  const [lastScoutedAt, setLastScoutedAt] = useState<Map<number, string>>(new Map());
   // Teams scouts have picked to pit scout right now (claims lapse unless renewed, so the time's
   // kept to tell which still hold)
   const [claims, setClaims] = useState<PitClaim[]>([]);
@@ -166,6 +168,12 @@ export function PitMap({
         .then((submissions) => {
           if (cancelled) return;
           setScouted(new Set(submissions.map((submission) => submission.team_num)));
+          const latest = new Map<number, string>();
+          for (const submission of submissions) {
+            const at = submission.updated_at ?? submission.created_at;
+            if (at && (!latest.has(submission.team_num) || at > latest.get(submission.team_num)!)) latest.set(submission.team_num, at);
+          }
+          setLastScoutedAt(latest);
           const names = new Map<number, string[]>();
           for (const submission of submissions) {
             const name = submission.scouter_name?.trim() || "Unknown scout";
@@ -179,7 +187,11 @@ export function PitMap({
     const loadAssignments = () =>
       (isDevEventId(eventId) && devUserId ? Promise.resolve(getDevPitAssignments(devUserId, eventId)) : getPitAssignmentsForEvent(eventId)).then(
         (assignments) => {
-          if (!cancelled) setAssignedTo(new Map(assignments.map((assignment) => [assignment.team_number, assignment.scouter_id])));
+          if (!cancelled) {
+            setAssignmentRows(
+              new Map(assignments.map((assignment) => [assignment.team_number, { scouterId: assignment.scouter_id, updatedAt: assignment.updated_at }]))
+            );
+          }
         }
       );
     const loadClaims = () =>
@@ -231,6 +243,13 @@ export function PitMap({
     );
   }
 
+  // Who each team's open assignment is for: one made before the team's latest pit scouting is done
+  // with (only one made after it, a rescout, still stands)
+  const assignedTo = new Map<number, string>();
+  for (const [team, row] of assignmentRows) {
+    const scoutedAt = lastScoutedAt.get(team);
+    if (row.scouterId && (!scoutedAt || row.updatedAt > scoutedAt)) assignedTo.set(team, row.scouterId);
+  }
   const pits = Object.entries(layout?.boxes ?? {}).map(([team, box]) => ({ team: Number(team), box }));
   // Who's pit scouting each team right now (a live claim)
   const claimedBy = new Map(
@@ -242,7 +261,8 @@ export function PitMap({
     claimedBy.set(selectedTeam, { team_number: selectedTeam, user_id: userId, scouter_name: null, claimed_at: new Date(now).toISOString() });
   }
   const done = pits.filter((pit) => scouted.has(pit.team)).length;
-  const assigned = pits.filter((pit) => !scouted.has(pit.team) && (!!assignedTo.get(pit.team) || claimedBy.has(pit.team))).length;
+  // Being worked on: assigned (a first scouting or a rescout) or picked by a scout, and not done
+  const assigned = pits.filter((pit) => !!assignedTo.get(pit.team) || (!scouted.has(pit.team) && claimedBy.has(pit.team))).length;
   const missing = layout && teams?.for === eventId ? teams.list.filter((team) => !layout.boxes[String(team)]).sort((a, b) => a - b) : [];
 
   return (
@@ -267,7 +287,8 @@ export function PitMap({
             const othersTeam = (!!assignee && assignee !== userId) || (!!claim && claim.user_id !== userId);
             const pickable = !!onPickTeam && !othersTeam;
             // Assigned to a scout, or picked by one, but not done yet
-            const isAssigned = !isScouted && (!!assignee || !!claim);
+            // An open assignment (on a scouted team, that's a rescout) or a scout's pick, not yet done
+            const isAssigned = !!assignee || (!isScouted && !!claim);
             const status = isScouted ? "pit scouted" : othersTeam ? "assigned to another scout" : isAssigned ? "assigned to you" : null;
             const corners = box.corners ?? [[0, 0], [1, 0], [1, 1], [0, 1]];
             const points = corners.map(([cx, cy]) => `${(box.x + cx * box.w) * 1000},${(box.y + cy * box.h) * 1000}`).join(" ");
@@ -295,10 +316,11 @@ export function PitMap({
                   }
                 }}
                 vectorEffect="non-scaling-stroke"
-                // Green once scouted, yellow while assigned, nothing while it's free to take; a hand
+                // Yellow while assigned (a rescout too), green once scouted, nothing while it's free to
+                // take; a hand
                 // over any that can be picked
                 className={`outline-none transition-colors ${
-                  isScouted ? "fill-green-500/45" : isAssigned ? "fill-yellow-400/45" : "fill-transparent"
+                  isAssigned ? "fill-yellow-400/45" : isScouted ? "fill-green-500/45" : "fill-transparent"
                 } focus-visible:stroke-primary [stroke-width:2] stroke-transparent ${
                   pickable ? "cursor-pointer" : "cursor-default"
                 }`}
@@ -349,14 +371,14 @@ export function PitMap({
           const onLeft = box.x + box.w > 0.62;
           const names = scoutedBy.get(pit.team);
           const assignee = assignedTo.get(pit.team);
+          // By name where names are known (the manager's map), even for the one looking
           const assigneeText = !assignee
             ? null
-            : assignee === userId
-              ? "you"
-              : scoutNames?.get(assignee) ?? "another scout";
+            : scoutNames?.get(assignee) ?? (assignee === userId ? "you" : "another scout");
           const teamName = teams?.for === eventId ? teams.names.get(pit.team) : undefined;
           const claim = claimedBy.get(pit.team);
-          const claimText = !claim ? null : claim.user_id === userId ? "you" : claim.scouter_name?.trim() || "another scout";
+          const claimName = claim ? claim.scouter_name?.trim() || scoutNames?.get(claim.user_id) : undefined;
+          const claimText = !claim ? null : scoutNames && claimName ? claimName : claim.user_id === userId ? "you" : claimName || "another scout";
           const actions = renderActions?.(pit.team);
           return (
             <div

@@ -261,6 +261,8 @@ export default function PitScouting() {
       }
 
       await submitPitScouting(Number(teamNumber), activeEvent.id, user?.id || "", scouterName, withoutUnaskedAnswers(formData), photoUrl);
+      // Its assignment is done (the server clears it for real events; the sandbox's is local)
+      if (isDevEventId(activeEvent.id) && user?.id) removeDevPitAssignment(user.id, activeEvent.id, Number(teamNumber));
       toast({ title: "Success", description: "Pit scouting submitted successfully" });
       navigate("/dashboard");
     } catch (error) {
