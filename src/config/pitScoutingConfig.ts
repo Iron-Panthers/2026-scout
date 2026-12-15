@@ -5,6 +5,8 @@ export interface PitScoutingQuestion {
   placeholder?: string;
   required?: boolean;
   options?: string[];
+  /** For checkboxes: only one can be checked (checking one unchecks the rest), saved as just it. */
+  pickOne?: boolean;
   /** Only asked when an earlier question's answer passes `test` (e.g. only for modular robots). */
   askIf?: { questionId: string; test: (answer: unknown) => boolean };
   /** Asked as `label` instead when an earlier question's answer passes `test`. */
@@ -13,6 +15,10 @@ export interface PitScoutingQuestion {
 
 /** Pseudo-field id for the robot photo in a targeted rescout. */
 export const PIT_PHOTO_FIELD = "photo";
+
+/** The cat ears question, and the answer that earns a team cat ears on the pit map. */
+export const CAT_EARS_QUESTION_ID = "cat-ears";
+export const CAT_EARS_YES = "Yes, I'm a functioning member of society!";
 
 const MODULAR_HEIGHT = "Modular (mechanism can change height)";
 // The height question; older submissions saved it as a list
@@ -127,6 +133,16 @@ export const pitScoutingQuestions: PitScoutingQuestion[] = [
     label: "Miscellaneous notes or fun facts?",
     placeholder: "Blah blah blah blah...",
     required: false,
+  },
+
+  // Last of all (the photo comes after)
+  {
+    id: CAT_EARS_QUESTION_ID,
+    type: "checkbox",
+    pickOne: true,
+    label: "Did you give them cat ears?",
+    options: [CAT_EARS_YES, "No, I'm the scum of the Earth."],
+    required: true,
   },
 ];
 

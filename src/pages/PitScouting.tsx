@@ -39,6 +39,7 @@ import type { PitScoutingQuestion } from "@/config/pitScoutingConfig";
 import type { Event } from "@/types";
 import type { PitScoutingSubmission } from "@/types/pitScouting";
 import { PhotoUpload } from "@/components/PhotoUpload";
+import { PitMap } from "@/components/PitMap";
 import { RecursiveJsonEditor } from "@/components/RecursiveJsonEditor";
 import { uploadPitPhoto } from "@/lib/photoUpload";
 import {
@@ -48,6 +49,7 @@ import {
   getPitScoutingForTeamAtEvent,
 } from "@/lib/pitScouting";
 import { getPitAssignment, removePitAssignment } from "@/lib/pitScoutingAssignments";
+import { claimPitTeam, PIT_CLAIM_RENEW_MS, releasePitTeam } from "@/lib/pitClaims";
 
 export default function PitScouting() {
   const navigate = useNavigate();
@@ -169,6 +171,46 @@ export default function PitScouting() {
       if (duplicateCheckTimer.current) clearTimeout(duplicateCheckTimer.current);
     };
   }, [teamNumber, activeEvent, rescoutMode, teamNumberLocked]);
+
+  // Whether the team number was just set by tapping the map (claimed at once) rather than typed
+  const pickedOnMap = useRef(false);
+
+  // The team picked (tapped on the map or typed in) is claimed for this scout, so it shows yellow on
+  // everyone's map while they scout it; renewed while the page is open, let go when the number's
+  // cleared or the page is left (and by the server once it's submitted)
+  useEffect(() => {
+    const eventId = activeEvent?.id;
+    if (rescoutMode || !eventId || !user?.id || isDevEventId(eventId)) return;
+    const team = Number(teamNumber);
+    if (!team || team <= 0) {
+      void releasePitTeam(eventId);
+      return;
+    }
+    let cancelled = false;
+    const claim = () =>
+      claimPitTeam(eventId, team).then((holder) => {
+        if (holder && !cancelled) {
+          toast({ title: `Team ${team} is already being pit scouted`, description: `${holder} picked this team first.`, variant: "destructive" });
+        }
+      });
+    // Picked on the map: claimed straight away. Typed: a moment's wait, so typing a number doesn't
+    // claim each team along the way
+    const start = window.setTimeout(() => void claim(), pickedOnMap.current ? 0 : 600);
+    pickedOnMap.current = false;
+    const renew = window.setInterval(() => void claimPitTeam(eventId, team), PIT_CLAIM_RENEW_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(start);
+      window.clearInterval(renew);
+    };
+  }, [teamNumber, activeEvent?.id, rescoutMode, user?.id, toast]);
+
+  // Leaving the page lets the team go
+  useEffect(() => {
+    const eventId = activeEvent?.id;
+    if (rescoutMode || !eventId || !user?.id || isDevEventId(eventId)) return;
+    return () => void releasePitTeam(eventId);
+  }, [activeEvent?.id, rescoutMode, user?.id]);
 
   // ---- Normal mode submit ----
   const handleSubmit = async (e: React.FormEvent) => {
@@ -375,8 +417,12 @@ export default function PitScouting() {
                 <div key={option} className="flex items-center space-x-2">
                   <Checkbox
                     id={`${question.id}-${option}`}
-                    checked={(formData[question.id] || []).includes(option)}
-                    onCheckedChange={(checked) => handleCheckboxChange(question.id, option, checked as boolean)}
+                    checked={question.pickOne ? formData[question.id] === option : (formData[question.id] || []).includes(option)}
+                    onCheckedChange={(checked) =>
+                      question.pickOne
+                        ? handleInputChange(question.id, checked ? option : undefined)
+                        : handleCheckboxChange(question.id, option, checked as boolean)
+                    }
                     disabled={isSubmitting}
                   />
                   <Label htmlFor={`${question.id}-${option}`} className="font-normal cursor-pointer">
@@ -432,18 +478,24 @@ export default function PitScouting() {
           <div className="aspect-video bg-muted rounded-lg flex items-center justify-center border-2 border-border">
             <p className="text-muted-foreground">Loading map...</p>
           </div>
-        ) : activeEvent?.scouting_map_url ? (
-          <div className="aspect-video bg-muted rounded-lg overflow-hidden border-2 border-border">
-            <img
-              src={activeEvent.scouting_map_url}
-              alt="Event Map"
-              className="w-full h-full object-contain"
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-                e.currentTarget.parentElement!.innerHTML = `<div class="flex items-center justify-center h-full"><p class="text-muted-foreground">Failed to load map</p></div>`;
-              }}
-            />
-          </div>
+        ) : activeEvent ? (
+          // Teams turn green as they're pit scouted; tapping one (with no team assigned) fills it in
+          <PitMap
+            event={activeEvent}
+            userId={user?.id}
+            devUserId={devMode ? user?.id : undefined}
+            selectedTeam={Number(teamNumber) || null}
+            onPickTeam={
+              rescoutMode || teamNumberLocked
+                ? undefined
+                : (team) => {
+                    pickedOnMap.current = true;
+                    setTeamNumber(String(team));
+                  }
+            }
+            // This scout's picked team shows as theirs right away, before the server says so
+            claimsSelected={!rescoutMode}
+          />
         ) : (
           <div className="aspect-video bg-muted rounded-lg flex items-center justify-center border-2 border-dashed border-border">
             <p className="text-muted-foreground">No map available</p>
@@ -476,6 +528,8 @@ export default function PitScouting() {
         {/* ---- RESCOUT MODE ---- */}
         {rescoutMode && rescoutFields && !loadingExisting ? (
           <form onSubmit={handleRescoutSubmit} className="space-y-6">
+            {eventMapCard}
+
             <Card>
               <CardHeader>
                 <CardTitle>Scouter Information</CardTitle>

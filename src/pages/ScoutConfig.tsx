@@ -1,6 +1,7 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { getMatchTeam } from "@/lib/blueAlliance";
 import { getEvents, getMatch } from "@/lib/matches";
+import { canScoutEvent } from "@/lib/eventAccess";
 import { TeamImage } from "@/components/TeamImage";
 import { useState, useEffect } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -49,7 +50,9 @@ const GAMES = ALL_GAMES.filter((game) => !game.route);
 export default function ScoutConfig() {
   const { match_id: param_match_id } = useParams();
   const [search_params] = useSearchParams();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  // Signed in, with events to pick from, but added to none of them: nothing to scout yet
+  const [noEventAccess, setNoEventAccess] = useState(false);
   const { settings } = useSettings();
   const { devMode } = useDevMode();
   const navigate = useNavigate();
@@ -104,9 +107,13 @@ export default function ScoutConfig() {
         return;
       }
 
-      const events = await getEvents();
+      // Only events this scout has been added to (managers and developers: any; guests: the
+      // active one). Other events can still be looked at in strategy and betting.
+      const allEvents = await getEvents();
       if (cancelled) return;
+      const events = allEvents.filter((event) => canScoutEvent(event, user?.id, profile));
       setAvailableEvents(events);
+      setNoEventAccess(allEvents.length > 0 && events.length === 0);
 
       const activeEvent = events.find((event) => event.is_active);
 
@@ -137,7 +144,7 @@ export default function ScoutConfig() {
     return () => {
       cancelled = true;
     };
-  }, [settings["active-event-code"], devMode, user?.id, param_match_id]);
+  }, [settings["active-event-code"], devMode, user?.id, profile, param_match_id]);
 
   useEffect(() => {
     if (!user?.id || !param_match_id || !role) {
@@ -351,7 +358,7 @@ export default function ScoutConfig() {
     setBuyingGame(null);
   }
 
-  const canStart = role && eventCode && matchNumber > 0;
+  const canStart = role && eventCode && matchNumber > 0 && !noEventAccess;
 
   const startUrl = canStart
     ? (() => {
@@ -483,10 +490,12 @@ export default function ScoutConfig() {
         }`}
         style={{ width: "100%" }}
       >
-        <span>{canStart ? "Start Scouting" : "Configure Match"}</span>
+        <span>{canStart ? "Start Scouting" : noEventAccess ? "Not added to an event" : "Configure Match"}</span>
         {!canStart && (
           <span className="text-xs font-normal">
-            Missing: {getMissingFields().join(", ")}
+            {noEventAccess
+              ? "Ask a manager to add you to the event before scouting."
+              : `Missing: ${getMissingFields().join(", ")}`}
           </span>
         )}
       </Button>
