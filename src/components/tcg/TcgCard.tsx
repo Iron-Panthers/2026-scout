@@ -65,11 +65,14 @@ export function TcgCard({ card, setSize, setCode, width = 220, className = "", a
   const memberLabel = card.is_mentor ? "Mentor" : "Member";
   const tool = card.card_kind === "tool";
   const robot = !member && !tool;
-  const [imageFailed, setImageFailed] = useState(false);
   // A logo stored with the card shows at once; otherwise one is looked up only when there's no
   // photo (or it won't load)
   const storedLogo = card.image_kind === "logo" ? card.image_url : null;
   const photo = storedLogo ? null : card.image_url;
+  // The photo that wouldn't load: kept by address, so stepping to another card (the same
+  // component, a new card) tries that card's own photo
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
+  const imageFailed = !!photo && failedPhoto === photo;
   // A member card or tool with no photo stays blank rather than showing a team's logo
   const fetchedLogo = useTeamLogoFallback(card.team_number, robot && !storedLogo && (!photo || imageFailed));
   const logo = storedLogo ?? fetchedLogo;
@@ -144,13 +147,16 @@ export function TcgCard({ card, setSize, setCode, width = 220, className = "", a
         <div className={`relative mt-[0.25em] overflow-hidden rounded-[0.15em] border-[0.22em] ${style.frame} bg-neutral-800 shadow-inner`} style={{ aspectRatio: "4 / 3" }}>
           {photo && !imageFailed ? (
             <img
+              // A new image each photo: one image changing its address keeps showing the last
+              // card's photo until the new one loads (a while, for a big or slow photo)
+              key={photo}
               src={photo}
               alt=""
               className="h-full w-full object-cover"
               loading="lazy"
               draggable={false}
               referrerPolicy="no-referrer"
-              onError={() => setImageFailed(true)}
+              onError={() => setFailedPhoto(photo)}
             />
           ) : logo ? (
             // No photo: the team's logo, scaled up with crisp pixels on a light panel
