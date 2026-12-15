@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import CosmeticAvatar from "@/components/CosmeticAvatar";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Dialog,
@@ -179,23 +180,28 @@ export function RosterManagementTab({
                           ] as const
                         ).map(({ label, color, primary, secondary }) => (
                           <div key={label} className="space-y-1">
+                            {/* Each scout's own profile picture (just the picture), ringed in the
+                                alliance's colour; an empty slot is a "?" */}
                             <div className="flex -space-x-1.5">
-                              <Avatar
-                                className={`h-6 w-6 border border-background ${color === "red" ? "bg-red-900/30" : "bg-blue-900/30"}`}
-                              >
-                                <AvatarFallback className={`text-[9px] ${color === "red" ? "text-red-400" : "text-blue-400"}`}>
-                                  {getScoutInitials(primary)}
-                                </AvatarFallback>
-                              </Avatar>
-                              {secondary && (
-                                <Avatar
-                                  className={`h-6 w-6 border border-background ${color === "red" ? "bg-red-900/30" : "bg-blue-900/30"}`}
-                                >
-                                  <AvatarFallback className={`text-[9px] ${color === "red" ? "text-red-400" : "text-blue-400"}`}>
-                                    {getScoutInitials(secondary)}
-                                  </AvatarFallback>
-                                </Avatar>
-                              )}
+                              {[primary, secondary].map((scouterId, slot) => {
+                                if (slot === 1 && !scouterId) return null;
+                                const scout = scouterId ? availableScouts.find((each) => each.id === scouterId) : undefined;
+                                const ring = color === "red" ? "ring-red-500/60" : "ring-blue-500/60";
+                                return scout ? (
+                                  <CosmeticAvatar
+                                    key={slot}
+                                    avatarUrl={scout.avatar_url}
+                                    initials={getScoutInitials(scouterId)}
+                                    size="sm"
+                                    lowPower
+                                    className={`h-7 w-7 rounded-full ring-2 ${ring}`}
+                                  />
+                                ) : (
+                                  <Avatar key={slot} className={`h-7 w-7 border border-background ${color === "red" ? "bg-red-900/30" : "bg-blue-900/30"}`}>
+                                    <AvatarFallback className={`text-[9px] ${color === "red" ? "text-red-400" : "text-blue-400"}`}>?</AvatarFallback>
+                                  </Avatar>
+                                );
+                              })}
                             </div>
                             <div className="text-[9px] text-muted-foreground">{label}</div>
                           </div>

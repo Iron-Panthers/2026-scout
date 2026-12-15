@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import {
   Dialog,
   DialogHeader,
@@ -53,8 +53,13 @@ interface ScoutAssignmentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   availableScouts: Profile[];
-  onAssignScout: (profile: Profile) => void;
+  onAssignScout: (profile: Profile, range?: { from: number; to: number }) => void;
   cosmeticsMap?: Record<string, Record<string, string>>;
+  /**
+   * Assigning a match's role: the match picked, and the match numbers there are. Lets the scouter
+   * be put in that role for a run of matches (from match x to match y; just x by default).
+   */
+  matchRange?: { from: number; numbers: number[] };
 }
 
 // Memoized scout item to prevent re-renders
@@ -103,8 +108,11 @@ export function ScoutPickerList({
   cosmeticsMap = {},
   selectedId,
   listClassName,
+  autoFocus,
 }: {
   listClassName?: string;
+  /** Start with the search box focused (rather than whatever comes first in the dialog). */
+  autoFocus?: boolean;
   availableScouts: Profile[];
   onSelect: (profile: Profile) => void;
   cosmeticsMap?: Record<string, Record<string, string>>;
@@ -113,7 +121,7 @@ export function ScoutPickerList({
 
   return (
     <Command className="h-auto rounded-lg border shadow-md">
-      <CommandInput placeholder="Search scouts..." />
+      <CommandInput placeholder="Search scouts..." autoFocus={autoFocus} />
       <CommandList className={listClassName}>
         <CommandEmpty>No scouts found.</CommandEmpty>
         <CommandGroup>
@@ -138,6 +146,7 @@ export function ScoutAssignmentDialog({
   availableScouts,
   onAssignScout,
   cosmeticsMap = {},
+  matchRange,
 }: ScoutAssignmentDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -147,8 +156,86 @@ export function ScoutAssignmentDialog({
             Assign Scout
           </DialogTitle>
         </DialogHeader>
-        <ScoutPickerList availableScouts={availableScouts} onSelect={onAssignScout} cosmeticsMap={cosmeticsMap} />
+        {matchRange ? (
+          // Its own component so the range starts over each time the dialog opens
+          <RangedScoutPicker
+            matchRange={matchRange}
+            availableScouts={availableScouts}
+            onAssignScout={onAssignScout}
+            cosmeticsMap={cosmeticsMap}
+          />
+        ) : (
+          <ScoutPickerList availableScouts={availableScouts} onSelect={(profile) => onAssignScout(profile)} cosmeticsMap={cosmeticsMap} autoFocus />
+        )}
       </InstantDialogContent>
     </Dialog>
+  );
+}
+
+function RangedScoutPicker({
+  matchRange,
+  availableScouts,
+  onAssignScout,
+  cosmeticsMap,
+}: {
+  matchRange: { from: number; numbers: number[] };
+  availableScouts: Profile[];
+  onAssignScout: (profile: Profile, range?: { from: number; to: number }) => void;
+  cosmeticsMap: Record<string, Record<string, string>>;
+}) {
+  const [from, setFrom] = useState(String(matchRange.from));
+  const [to, setTo] = useState(String(matchRange.from));
+  const first = Math.min(...matchRange.numbers, matchRange.from);
+  const last = Math.max(...matchRange.numbers, matchRange.from);
+
+  // A blank or out-of-range box falls back to the picked match / the ends of the schedule
+  const clamp = (value: string) => {
+    const n = parseInt(value, 10);
+    return Number.isFinite(n) ? Math.min(last, Math.max(first, n)) : matchRange.from;
+  };
+  const start = clamp(from);
+  const end = clamp(to);
+  const low = Math.min(start, end);
+  const high = Math.max(start, end);
+  const count = matchRange.numbers.filter((n) => n >= low && n <= high).length;
+
+  const box =
+    "h-7 w-14 rounded-md border border-input bg-transparent px-2 text-center text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <span>Matches</span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={first}
+          max={last}
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+          onBlur={() => setFrom(String(start))}
+          className={box}
+          aria-label="From match"
+        />
+        <span>to</span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={first}
+          max={last}
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+          onBlur={() => setTo(String(end))}
+          className={box}
+          aria-label="To match"
+        />
+        {count > 1 && <span className="text-xs">({count} matches)</span>}
+      </div>
+      <ScoutPickerList
+        availableScouts={availableScouts}
+        onSelect={(profile) => onAssignScout(profile, { from: low, to: high })}
+        cosmeticsMap={cosmeticsMap}
+        autoFocus
+      />
+    </>
   );
 }

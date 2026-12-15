@@ -537,7 +537,7 @@ export default function Dashboard() {
           ) : matches.length === 0 ? (
             <Card className="p-8 text-center">
               <p className="text-muted-foreground">
-                No matches assigned yet. Check back later or contact your
+                No matches assigned yet. Check back later or talk to your
                 manager.
               </p>
             </Card>

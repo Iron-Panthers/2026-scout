@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { MATCH_RESCOUT_FIELDS, matchRescoutFieldLabels } from "@/config/matchRescoutFields";
+import { PICKABLE_MATCH_RESCOUT_FIELDS, matchRescoutFieldLabels } from "@/config/matchRescoutFields";
 import { ScoutPickerList } from "@/components/manager/ScoutAssignmentDialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Profile } from "@/types";
@@ -234,7 +234,7 @@ export function ScoutingErrorDialog({ target, onOpenChange, availableScouts, cos
                 Fields to redo. The rest keep the current answers; pick none to redo the whole submission.
               </p>
               <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-                {MATCH_RESCOUT_FIELDS.map((field) => (
+                {PICKABLE_MATCH_RESCOUT_FIELDS.map((field) => (
                   <div key={field.id} className="flex items-center gap-2">
                     <Checkbox
                       id={`match-rescout-${field.id}`}
