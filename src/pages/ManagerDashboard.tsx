@@ -91,9 +91,9 @@ const MANAGER_SUBTITLES = [
   "I love scouting.",
   "Make sure people aren't missing their matches...",
   "6 7",
+  "Have you found verity yet?",
   "Noot Noot",
   "Hi guys",
-  "Make sure to turn off auto pulling when we're done.",
 ];
 
 const NO_SUSPICIOUS = new Map<string, SuspiciousSubmission>();
