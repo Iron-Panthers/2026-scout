@@ -60,6 +60,11 @@ export default function PitScouting() {
   const { toast } = useToast();
 
   const rescoutMode = searchParams.get("rescout") === "true";
+  // Only managers edit a team's pit scouting straight from here; anyone else only through a rescout
+  // a manager assigned them
+  const isManager = !!profile && (profile.is_manager || profile.role === "manager" || profile.role === "admin");
+  // A team someone (not a manager) tried to scout that's already done: told so, with the number cleared
+  const [alreadyScoutedTeam, setAlreadyScoutedTeam] = useState<string | null>(null);
 
   // Shared state
   const [scouterName, setScouterName] = useState("");
@@ -86,6 +91,24 @@ export default function PitScouting() {
 
   // Debounce ref for duplicate check
   const duplicateCheckTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // The assignment for a team, if it's this scout's own (a rescout they're to do)
+  const ownAssignment = async (eventId: string, teamNum: number) => {
+    const assignment = isDevEventId(eventId) && user?.id
+      ? getDevPitAssignments(user.id, eventId).find((a) => a.team_number === teamNum) ?? null
+      : await getPitAssignment(eventId, teamNum);
+    return assignment && assignment.scouter_id === user?.id ? assignment : null;
+  };
+
+  // Not a manager, on a team that's already scouted (and not theirs to rescout): say so, and start
+  // over on a blank team number (leaving the edit screen if that's where they were)
+  const turnAwayScoutedTeam = (team: string) => {
+    setAlreadyScoutedTeam(team);
+    setTeamNumber("");
+    setTeamNumberLocked(false);
+    setExistingSubmission(null);
+    if (searchParams.size) navigate("/pit-scouting", { replace: true });
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -120,18 +143,23 @@ export default function PitScouting() {
     }
   }, [searchParams, user, profile]);
 
-  // Auto-redirect to rescout mode when team is locked and already has data
+  // Auto-redirect to rescout mode when team is locked and already has data (a manager, or a scout
+  // with that team's rescout); anyone else is told it's done
   useEffect(() => {
-    if (rescoutMode || !teamNumberLocked || !teamNumber || !activeEvent) return;
+    if (rescoutMode || !teamNumberLocked || !teamNumber || !activeEvent || !profile) return;
     const teamNum = Number(teamNumber);
     if (!teamNum || teamNum <= 0) return;
 
-    getPitScoutingForTeamAtEvent(teamNum, activeEvent.id, user?.id).then((sub) => {
-      if (sub) {
+    getPitScoutingForTeamAtEvent(teamNum, activeEvent.id, user?.id).then(async (sub) => {
+      if (!sub) return;
+      if (isManager || (await ownAssignment(activeEvent.id, teamNum))) {
         navigate(`/pit-scouting?team=${teamNumber}&rescout=true`, { replace: true });
+      } else {
+        turnAwayScoutedTeam(teamNumber);
       }
     });
-  }, [rescoutMode, teamNumberLocked, teamNumber, activeEvent, navigate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rescoutMode, teamNumberLocked, teamNumber, activeEvent, navigate, profile, isManager]);
 
   // Load existing submission in rescout mode
   useEffect(() => {
@@ -144,6 +172,12 @@ export default function PitScouting() {
       ? Promise.resolve(getDevPitAssignments(user.id, activeEvent.id).find((a) => a.team_number === teamNum) ?? null)
       : getPitAssignment(activeEvent.id, teamNum);
     Promise.all([getPitScoutingForTeamAtEvent(teamNum, activeEvent.id, user?.id), assignmentPromise]).then(([sub, assignment]) => {
+      // Editing is for managers, or the scout a rescout of this team is assigned to
+      if (sub && profile && !isManager && assignment?.scouter_id !== user?.id) {
+        setLoadingExisting(false);
+        turnAwayScoutedTeam(teamNumber);
+        return;
+      }
       setExistingSubmission(sub);
       if (sub?.pit_data) {
         setPitDataEdit({ ...sub.pit_data });
@@ -152,7 +186,8 @@ export default function PitScouting() {
       setRescoutFields(assignment?.rescout_fields ?? null);
       setLoadingExisting(false);
     });
-  }, [rescoutMode, teamNumber, activeEvent]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rescoutMode, teamNumber, activeEvent, profile, isManager]);
 
   // Duplicate detection for normal mode (debounced)
   useEffect(() => {
@@ -163,15 +198,17 @@ export default function PitScouting() {
     if (duplicateCheckTimer.current) clearTimeout(duplicateCheckTimer.current);
     duplicateCheckTimer.current = setTimeout(async () => {
       const existing = await getPitScoutingForTeamAtEvent(teamNum, activeEvent.id, user?.id);
-      if (existing) {
-        setDuplicateDialogOpen(true);
-      }
+      if (!existing) return;
+      if (isManager) setDuplicateDialogOpen(true);
+      else if (await ownAssignment(activeEvent.id, teamNum)) navigate(`/pit-scouting?team=${teamNum}&rescout=true`);
+      else turnAwayScoutedTeam(String(teamNum));
     }, 600);
 
     return () => {
       if (duplicateCheckTimer.current) clearTimeout(duplicateCheckTimer.current);
     };
-  }, [teamNumber, activeEvent, rescoutMode, teamNumberLocked]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teamNumber, activeEvent, rescoutMode, teamNumberLocked, isManager]);
 
   // Whether the team number was just set by tapping the map (claimed at once) rather than typed
   const pickedOnMap = useRef(false);
@@ -814,7 +851,22 @@ export default function PitScouting() {
           </form>
         )}
 
-        {/* Duplicate detection dialog (normal mode only) */}
+        {/* Already scouted, for anyone but a manager: nothing to do but pick another team */}
+        <Dialog open={alreadyScoutedTeam !== null} onOpenChange={(open) => { if (!open) setAlreadyScoutedTeam(null); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Team Already Scouted</DialogTitle>
+              <DialogDescription>
+                Team {alreadyScoutedTeam} already has pit scouting data for this event.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button onClick={() => setAlreadyScoutedTeam(null)}>OK</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Duplicate detection dialog (normal mode only; managers) */}
         <Dialog open={duplicateDialogOpen} onOpenChange={setDuplicateDialogOpen}>
           <DialogContent>
             <DialogHeader>
