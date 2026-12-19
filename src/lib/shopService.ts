@@ -182,18 +182,28 @@ export async function equipCosmetic(
 /**
  * Open a mystery crate: deduct `cost` points and record the won item.
  * The client-side rolls the item; this function just records the transaction.
+ * `freeTier`: one of their free crates of that tier (game profile free_crates) is used instead of
+ * points; a duplicate still refunds half the crate's cost.
  */
 export async function openCrate(
   userId: string,
   itemId: string,
   cost: number,
+  freeTier?: string,
 ): Promise<{ success: boolean; newPoints: number; isDuplicate: boolean; refund: number; error?: string }> {
   const profile = await getGameProfile(userId);
   if (!profile) {
     return { success: false, newPoints: 0, isDuplicate: false, refund: 0, error: "Could not load your profile." };
   }
 
-  if (profile.points < cost) {
+  const freeCrates = profile.free_crates ?? {};
+  if (freeTier && (freeCrates[freeTier] ?? 0) < 1) {
+    return { success: false, newPoints: profile.points, isDuplicate: false, refund: 0, error: "You don't have a free crate of this kind." };
+  }
+  const freeUpdate = freeTier ? { free_crates: { ...freeCrates, [freeTier]: freeCrates[freeTier] - 1 } } : {};
+  const paid = freeTier ? 0 : cost;
+
+  if (profile.points < paid) {
     return {
       success: false,
       newPoints: profile.points,
@@ -206,13 +216,13 @@ export async function openCrate(
   const isDuplicate = (profile.owned_cosmetics ?? []).includes(itemId);
   // Duplicates refund half the crate cost since no new cosmetic was gained.
   const refund = isDuplicate ? Math.floor(cost / 2) : 0;
-  const newPoints = profile.points - cost + refund;
+  const newPoints = profile.points - paid + refund;
   const newOwned = isDuplicate
     ? (profile.owned_cosmetics ?? [])
     : [...(profile.owned_cosmetics ?? []), itemId];
 
   if (isDevModeActive()) {
-    if (!isDuplicate) updateDevGameProfile(userId, { owned_cosmetics: newOwned });
+    updateDevGameProfile(userId, { ...(isDuplicate ? {} : { owned_cosmetics: newOwned }), ...freeUpdate });
     return {
       success: true,
       newPoints: profile.points,
@@ -223,7 +233,7 @@ export async function openCrate(
 
   const { data, error } = await supabase
     .from("game_profiles")
-    .update({ points: newPoints, owned_cosmetics: newOwned })
+    .update({ points: newPoints, owned_cosmetics: newOwned, ...freeUpdate })
     .eq("user_id", userId)
     .select()
     .single();

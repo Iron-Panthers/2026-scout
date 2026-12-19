@@ -3,6 +3,8 @@ import { Coins, Eye, Gift, Layers, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { getGameProfile } from "@/lib/gameProfiles";
+import { KICKOFF_REWARDED_EVENT } from "@/config/kickoffCountdown";
 import { useToast } from "@/hooks/use-toast";
 import { useDevMode } from "@/contexts/DevModeContext";
 import { unlockAchievement } from "@/lib/achievements";
@@ -35,9 +37,11 @@ export function TcgPacksTab({
   const [packs, setPacks] = useState<Pack[] | null>(null);
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
   // The pack being opened, how many at once, and whether it's the free one
-  const [opening, setOpening] = useState<{ id: string; times: number; free: boolean } | null>(null);
+  const [opening, setOpening] = useState<{ id: string; times: number; free: boolean; bonus?: boolean } | null>(null);
   // Whether today's free pack (one a day, on any pack) is still there to open
   const [freeAvailable, setFreeAvailable] = useState(false);
+  // Bonus packs they have, by pack id (e.g. the Kickoff Countdown's free Iron Panthers pack)
+  const [bonusPacks, setBonusPacks] = useState<Record<string, number>>({});
   const [pulled, setPulled] = useState<{ pack: Pack; packs: PulledCard[][]; godPacks: boolean[] } | null>(null);
   // Dev mode only: every card in a pack's set, face up
   const [viewing, setViewing] = useState<Pack | null>(null);
@@ -57,6 +61,21 @@ export function TcgPacksTab({
     };
   }, [userId, devMode]);
 
+  // Bonus packs, kept up to date as the Kickoff Countdown gives them
+  useEffect(() => {
+    let cancelled = false;
+    const load = () =>
+      getGameProfile(userId).then((profile) => {
+        if (!cancelled) setBonusPacks(profile?.bonus_tcg_packs ?? {});
+      });
+    void load();
+    window.addEventListener(KICKOFF_REWARDED_EVENT, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(KICKOFF_REWARDED_EVENT, load);
+    };
+  }, [userId, devMode]);
+
   // Completing a set's achievement (once every card in it has been pulled), only once no pack
   // opening is on screen, so it doesn't pop up (and give away a pull) before the cards are shown
   const opened = pulled !== null;
@@ -72,14 +91,15 @@ export function TcgPacksTab({
 
   // Opens `times` packs one after another (each is paid for as it's opened); if one fails, the
   // ones already opened are still shown. `free` opens just the day's free pack instead
-  const open = async (pack: Pack, times = 1, free = false) => {
-    setOpening({ id: pack.id, times, free });
+  const open = async (pack: Pack, times = 1, free = false, bonus = false) => {
+    setOpening({ id: pack.id, times, free, bonus });
     const opened: PulledCard[][] = [];
     const godPacks: boolean[] = [];
     try {
       for (let i = 0; i < times; i++) {
-        const result = await openTcgPack(pack, userId, free);
+        const result = await openTcgPack(pack, userId, free, bonus);
         if (free) setFreeAvailable(false);
+        if (bonus) setBonusPacks((current) => ({ ...current, [pack.id]: Math.max(0, (current[pack.id] ?? 0) - 1) }));
         onPointsChange(result.points);
         opened.push(result.pulled);
         godPacks.push(result.godPack);
@@ -136,6 +156,18 @@ export function TcgPacksTab({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {/* A bonus pack of this one (e.g. from the Kickoff Countdown), opened for free */}
+                  {(bonusPacks[pack.id] ?? 0) > 0 && (
+                    <Button
+                      className="gap-1.5 bg-sky-600 text-white hover:bg-sky-700"
+                      onClick={() => open(pack, 1, false, true)}
+                      disabled={!!opening}
+                      title="A free pack you earned"
+                    >
+                      {opening?.id === pack.id && opening.bonus ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
+                      Bonus pack ({bonusPacks[pack.id]})
+                    </Button>
+                  )}
                   {/* The day's free pack takes the single-pack button's place until it's opened */}
                   {freeAvailable ? (
                     <Button
@@ -154,7 +186,7 @@ export function TcgPacksTab({
                       disabled={!!opening || !affordable}
                       title={affordable ? undefined : `You need ${pack.cost} pts`}
                     >
-                      {opening?.id === pack.id && opening.times === 1 && !opening.free ? <Loader2 className="h-4 w-4 animate-spin" /> : <Coins className="h-4 w-4" />}
+                      {opening?.id === pack.id && opening.times === 1 && !opening.free && !opening.bonus ? <Loader2 className="h-4 w-4 animate-spin" /> : <Coins className="h-4 w-4" />}
                       Open for {pack.cost} pts
                     </Button>
                   )}

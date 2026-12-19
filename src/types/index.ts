@@ -260,6 +260,10 @@ export interface GameProfile {
   owned_cosmetics: string[];
   equipped_cosmetics: Record<string, string>; // slot -> cosmetic id
   event_cosmetic_sources: Record<string, string>; // cosmetic id -> event name it was purchased from
+  /** Shop crates to open for free, by crate tier id (e.g. from the Kickoff Countdown). */
+  free_crates?: Record<string, number>;
+  /** ScouTCG packs to open for free, by pack id (e.g. from the Kickoff Countdown). */
+  bonus_tcg_packs?: Record<string, number>;
   created_at: string;
   updated_at: string;
 }

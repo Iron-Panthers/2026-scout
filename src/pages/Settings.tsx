@@ -30,6 +30,7 @@ import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { useToast } from "@/hooks/use-toast";
 import { updateProfile } from "@/lib/profiles";
 import settingsConfig from "@/config/settings.json";
+import { KICKOFF_COUNTDOWN, KICKOFF_DAY_COUNT, KICKOFF_PREVIEW_EVENT } from "@/config/kickoffCountdown";
 
 const NOTIFICATION_FIELD_IDS = ["match-notifications", "reminder-notifications", "message-notifications"];
 // Saved on the profile rather than just this browser, since the server checks it before
@@ -46,6 +47,8 @@ export default function Settings() {
     usePushNotifications();
   const [recording, setRecording] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // Developer: the Kickoff Countdown day to preview (and collect in the sandbox)
+  const [kickoffDay, setKickoffDay] = useState(1);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -334,6 +337,39 @@ export default function Settings() {
               >
                 Reset Sandbox Data
               </Button>
+              <div className="space-y-2 border-t border-border pt-4">
+                <div className="space-y-0.5">
+                  <Label htmlFor="kickoff-day">{KICKOFF_COUNTDOWN.name}</Label>
+                  <p className="text-sm text-muted-foreground">
+                    {devMode
+                      ? "Show any day's popup and collect its rewards in the sandbox, as often as you like."
+                      : "Turn on Sandbox Mode to preview a day's popup and collect its rewards."}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    id="kickoff-day"
+                    value={kickoffDay}
+                    onChange={(e) => setKickoffDay(Number(e.target.value))}
+                    disabled={!devMode}
+                    className="h-9 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50"
+                  >
+                    {Array.from({ length: KICKOFF_DAY_COUNT }, (_, i) => (
+                      <option key={i + 1} value={i + 1}>
+                        Day {i + 1}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!devMode}
+                    onClick={() => window.dispatchEvent(new CustomEvent(KICKOFF_PREVIEW_EVENT, { detail: { day: kickoffDay } }))}
+                  >
+                    Show &amp; collect day {kickoffDay}
+                  </Button>
+                </div>
+              </div>
             </CardContent>
           </Card>
         )}

@@ -838,6 +838,130 @@ html {
   --sidebar-ring: hsl(223.9, 55%, 58%);
 }
 
+/* Blizzard (2026 Kickoff Countdown, day 7): red #c80100 on white */
+[data-theme="blizzard"] {
+  --background: hsl(0, 0%, 100%);
+  --foreground: hsl(0, 30%, 12%);
+  --card: hsl(0, 0%, 100%);
+  --card-foreground: hsl(0, 30%, 12%);
+  --popover: hsl(0, 0%, 100%);
+  --popover-foreground: hsl(0, 30%, 12%);
+  --primary: hsl(0.3, 100%, 39.2%);
+  --primary-foreground: hsl(0, 0%, 100%);
+  --secondary: hsl(0, 60%, 96%);
+  --secondary-foreground: hsl(0.3, 100%, 32%);
+  --muted: hsl(0, 30%, 96%);
+  --muted-foreground: hsl(0, 10%, 42%);
+  --accent: hsl(0, 70%, 95%);
+  --accent-foreground: hsl(0.3, 100%, 32%);
+  --destructive: hsl(0.3, 100%, 39.2%);
+  --destructive-foreground: hsl(0, 0%, 100%);
+  --border: hsl(0, 25%, 88%);
+  --input: hsl(0, 25%, 88%);
+  --ring: hsl(0.3, 100%, 39.2%);
+  --chart-1: hsl(0.3, 100%, 39.2%);
+  --chart-2: hsl(0, 70%, 65%);
+  --chart-3: hsl(200, 60%, 45%);
+  --chart-4: hsl(0, 0%, 55%);
+  --chart-5: hsl(0, 60%, 25%);
+  --sidebar: hsl(0, 30%, 98%);
+  --sidebar-foreground: hsl(0, 30%, 12%);
+  --sidebar-primary: hsl(0.3, 100%, 39.2%);
+  --sidebar-primary-foreground: hsl(0, 0%, 100%);
+  --sidebar-accent: hsl(0, 70%, 95%);
+  --sidebar-accent-foreground: hsl(0.3, 100%, 32%);
+  --sidebar-border: hsl(0, 25%, 88%);
+  --sidebar-ring: hsl(0.3, 100%, 39.2%);
+}
+
+/* Chill Out (2026 Kickoff Countdown, day 22): blue #0d47a1 with white, on black */
+[data-theme="chill_out"] {
+  --background: hsl(0, 0%, 3%);
+  --foreground: hsl(0, 0%, 98%);
+  --card: hsl(216.5, 30%, 7%);
+  --card-foreground: hsl(0, 0%, 98%);
+  --popover: hsl(216.5, 30%, 8%);
+  --popover-foreground: hsl(0, 0%, 98%);
+  --primary: hsl(216.5, 85%, 34.1%);
+  --primary-foreground: hsl(0, 0%, 100%);
+  --secondary: hsl(0, 0%, 96%);
+  --secondary-foreground: hsl(0, 0%, 4%);
+  --muted: hsl(216.5, 20%, 12%);
+  --muted-foreground: hsl(216.5, 10%, 68%);
+  --accent: hsl(216.5, 50%, 16%);
+  --accent-foreground: hsl(0, 0%, 98%);
+  --destructive: hsl(0, 72%, 51%);
+  --destructive-foreground: hsl(0, 0%, 98%);
+  --border: hsl(216.5, 25%, 18%);
+  --input: hsl(216.5, 25%, 18%);
+  --ring: hsl(216.5, 85%, 55%);
+  --chart-1: hsl(216.5, 85%, 50%);
+  --chart-2: hsl(0, 0%, 90%);
+  --chart-3: hsl(187, 100%, 42%);
+  --chart-4: hsl(216.5, 60%, 75%);
+  --chart-5: hsl(0, 0%, 55%);
+  --sidebar: hsl(0, 0%, 2%);
+  --sidebar-foreground: hsl(0, 0%, 98%);
+  --sidebar-primary: hsl(216.5, 85%, 34.1%);
+  --sidebar-primary-foreground: hsl(0, 0%, 100%);
+  --sidebar-accent: hsl(216.5, 50%, 16%);
+  --sidebar-accent-foreground: hsl(0, 0%, 98%);
+  --sidebar-border: hsl(216.5, 25%, 18%);
+  --sidebar-ring: hsl(216.5, 85%, 55%);
+}
+
+/* The Kickoff Countdown's advent calendar (KickoffCountdown.tsx): today's present wiggles now and
+   then until it's tapped, then bursts open */
+.kickoff-present-wiggle {
+  animation: kickoff-present-wiggle 1.8s ease-in-out infinite;
+}
+@keyframes kickoff-present-wiggle {
+  0%, 62%, 100% { rotate: 0deg; scale: 1; }
+  68% { rotate: -12deg; scale: 1.08; }
+  74% { rotate: 10deg; scale: 1.08; }
+  80% { rotate: -8deg; }
+  86% { rotate: 5deg; }
+  92% { rotate: -2deg; }
+}
+.kickoff-present-burst {
+  animation: kickoff-present-burst 520ms ease-in both;
+}
+@keyframes kickoff-present-burst {
+  0% { rotate: 0deg; scale: 1; opacity: 1; }
+  45% { rotate: -8deg; scale: 1.45; opacity: 1; }
+  100% { rotate: 6deg; scale: 0.2; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kickoff-present-wiggle { animation: none; }
+  .kickoff-present-burst { animation-duration: 1ms; }
+}
+
+/* The Chill Out theme's black bow tie, hung under the dashboard's scouting buttons (only shown
+   with that theme on; ChillBowTie.tsx) */
+.chill-bowtie {
+  display: none;
+}
+[data-theme="chill_out"] .chill-bowtie {
+  display: block;
+}
+
+/* ...and its top hat on the corner of each of the dashboard's assignment cards (their scrolling
+   rows make room for it: CHILL_HAT_ROOM in ChillBowTie.tsx) */
+.chill-tophat {
+  display: none;
+}
+[data-theme="chill_out"] .chill-tophat {
+  display: block;
+}
+/* Reaching into the 1rem gap above and beside the row (padding and margin cancel out, so nothing
+   moves) so the hat isn't cut off by the row's scrolling */
+[data-theme="chill_out"] .chill-hat-row {
+  padding-top: 1rem;
+  margin-top: -1rem;
+  padding-left: 1rem;
+  margin-left: -1rem;
+}
+
 /* Pumpkin Bots (Halloween 2026): orange #ef7c22 with green #81a84a, on a warm near-black */
 [data-theme="pumpkin_bots"] {
   --background: hsl(26, 25%, 5%);

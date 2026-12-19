@@ -1033,6 +1033,52 @@ export const COSMETICS: CosmeticDefinition[] = [
     seasonalEvent: "thanksgiving_2026",
     attendanceReward: true,
   },
+
+  // 2026 Kickoff Countdown (daily login rewards, src/config/kickoffCountdown.ts): given by the
+  // server on the day they're earned, never sold or won from crates
+  {
+    id: "decoration_snowman",
+    name: "Snowman",
+    description: "Do you want to build a snowman?",
+    category: "decoration",
+    emoji: "⛄",
+    cost: 0,
+    rarity: "rare",
+    seasonalEvent: "kickoff_countdown_2026",
+  },
+  {
+    id: "decoration_christmas_tree",
+    name: "Christmas Tree",
+    description: "Merry Chrysler!",
+    category: "decoration",
+    emoji: "🎄",
+    cost: 0,
+    rarity: "rare",
+    seasonalEvent: "kickoff_countdown_2026",
+  },
+  {
+    id: "theme_blizzard",
+    name: "Blizzard",
+    description: "Brrr!",
+    category: "theme",
+    url: "/shop/theme_blizzard.png",
+    cost: 0,
+    rarity: "ultra-rare",
+    themeValue: "blizzard",
+    isLight: true,
+    seasonalEvent: "kickoff_countdown_2026",
+  },
+  {
+    id: "theme_chill_out",
+    name: "Chill Out",
+    description: "CHILL CHILL CHILL!",
+    category: "theme",
+    url: "/shop/theme_chill_out.png",
+    cost: 0,
+    rarity: "legendary",
+    themeValue: "chill_out",
+    seasonalEvent: "kickoff_countdown_2026",
+  },
 ];
 
 // Dev guard: catch duplicate IDs

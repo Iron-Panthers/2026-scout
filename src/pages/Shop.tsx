@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { BackButton } from "@/components/BackButton";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { Coins, ShoppingBag, CheckCircle2, Package, ChevronLeft, ChevronRight, List } from "lucide-react";
+import { Coins, ShoppingBag, CheckCircle2, Package, ChevronLeft, ChevronRight, List, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -188,6 +188,8 @@ export default function Shop({
   const [buyGameTarget, setBuyGameTarget] = useState<GameDefinition | null>(null);
   const [buyingGame, setBuyingGame] = useState(false);
   const [crateOpen, setCrateOpen] = useState(false);
+  // Opening one of their free crates (e.g. from the Kickoff Countdown) instead of paying
+  const [crateFree, setCrateFree] = useState(false);
   const [crateTierIndex, setCrateTierIndex] = useState(0);
   // Days signed on during each seasonal event with a sign-on-every-day reward
   const [seasonalDays, setSeasonalDays] = useState<Record<string, number>>({});
@@ -299,7 +301,8 @@ export default function Shop({
 
   async function handleCrateOpen(itemId: string) {
     if (!user?.id) return { success: false, newPoints: points, isDuplicate: false, refund: 0 };
-    const result = await openCrate(user.id, itemId, CRATE_TIERS[crateTierIndex].cost);
+    const tier = CRATE_TIERS[crateTierIndex];
+    const result = await openCrate(user.id, itemId, tier.cost, crateFree ? tier.id : undefined);
     return result;
   }
 
@@ -473,7 +476,15 @@ export default function Shop({
                   tier={CRATE_TIERS[crateTierIndex]}
                   onPrevTier={() => setCrateTierIndex((i) => (i - 1 + CRATE_TIERS.length) % CRATE_TIERS.length)}
                   onNextTier={() => setCrateTierIndex((i) => (i + 1) % CRATE_TIERS.length)}
-                  onOpenCrate={() => setCrateOpen(true)}
+                  onOpenCrate={() => {
+                    setCrateFree(false);
+                    setCrateOpen(true);
+                  }}
+                  freeCrates={gameProfile?.free_crates?.[CRATE_TIERS[crateTierIndex].id] ?? 0}
+                  onOpenFreeCrate={() => {
+                    setCrateFree(true);
+                    setCrateOpen(true);
+                  }}
                   onFindVerity={findVerity}
                 />
               </TabsContent>
@@ -678,6 +689,7 @@ export default function Shop({
         isOpen={crateOpen}
         tier={CRATE_TIERS[crateTierIndex]}
         points={points}
+        free={crateFree}
         ownedCosmetics={owned}
         onOpen={handleCrateOpen}
         onClose={handleCrateClose}
@@ -696,11 +708,14 @@ interface CratesTabProps {
   onPrevTier: () => void;
   onNextTier: () => void;
   onOpenCrate: () => void;
+  /** Free crates of this tier they have (e.g. from the Kickoff Countdown), and opening one. */
+  freeCrates: number;
+  onOpenFreeCrate: () => void;
   /** The easter egg: the Uncommon Crate's legendary dot was clicked and turned into Verity. */
   onFindVerity: () => void;
 }
 
-function CratesTab({ points, ownedCosmetics, tier, onPrevTier, onNextTier, onOpenCrate, onFindVerity }: CratesTabProps) {
+function CratesTab({ points, ownedCosmetics, tier, onPrevTier, onNextTier, onOpenCrate, freeCrates, onOpenFreeCrate, onFindVerity }: CratesTabProps) {
   // Easter egg: the Uncommon Crate's legendary dot turns around to show Verity's face
   const [verityKey, setVerityKey] = useState<number | null>(null);
   const canAfford = points >= tier.cost;
@@ -865,6 +880,15 @@ function CratesTab({ points, ownedCosmetics, tier, onPrevTier, onNextTier, onOpe
               <Package className="h-4 w-4" />
               Open {tier.name}
             </Button>
+            {freeCrates > 0 && (
+              <Button
+                className="w-full font-bold gap-2 h-11 bg-green-600 text-white hover:bg-green-700"
+                onClick={onOpenFreeCrate}
+              >
+                <Gift className="h-4 w-4" />
+                Open free {tier.name} ({freeCrates})
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>
