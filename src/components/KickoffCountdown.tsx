@@ -238,7 +238,7 @@ function CountdownTrack({
                 {isOpen ? (
                   // The gift, popping out of today's present once it's opened
                   <div
-                    className={`flex items-center justify-center gap-0.5 ${number < day ? "opacity-60" : ""}`}
+                    className="flex items-center justify-center gap-0.5"
                     style={isToday ? { animation: "seasonal-reward-pop 600ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both" } : undefined}
                   >
                     {each.rewards.map((reward, i) => (
@@ -250,7 +250,7 @@ function CountdownTrack({
                     className={`h-7 w-7 ${
                       isToday
                         ? `text-primary ${bursting ? "kickoff-present-burst" : "kickoff-present-wiggle"}`
-                        : "text-muted-foreground/50"
+                        : "text-muted-foreground"
                     }`}
                   />
                 )}
@@ -588,7 +588,7 @@ export default function KickoffCountdown() {
             style={{ animation: `seasonal-reward-fade-up 300ms ease-out ${rewards.length * REVEAL_STAGGER_MS + 300}ms both` }}
             onClick={() => setShown(null)}
           >
-            {mustPick ? "Pick a card first" : "Awesome!"}
+            {mustPick ? "Pick a card first" : "Cool!"}
           </Button>
           )}
         </DialogFooter>
