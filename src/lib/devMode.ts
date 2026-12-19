@@ -435,10 +435,17 @@ export function openDevTcgPack(
   userId: string,
   cost: number,
   cardIds: string[],
-  free = false
+  free = false,
+  /** One of the sandbox's bonus packs of this pack (game profile bonus_tcg_packs), used up. */
+  bonusPackId?: string
 ): { points: number; isNew: boolean[] } | { error: string } {
   const data = getDevData(userId);
-  if (free) {
+  if (bonusPackId) {
+    const bonus = data.gameProfile.bonus_tcg_packs ?? {};
+    if ((bonus[bonusPackId] ?? 0) < 1) return { error: "You don't have a free pack of that one." };
+    data.gameProfile = { ...data.gameProfile, bonus_tcg_packs: { ...bonus, [bonusPackId]: bonus[bonusPackId] - 1 } };
+    cost = 0;
+  } else if (free) {
     if (!devFreeTcgPackAvailable(userId)) return { error: "You've already opened today's free pack. Come back tomorrow!" };
     data.sandboxLastFreeTcgPack = freeTcgPackDay();
     cost = 0;
@@ -456,6 +463,13 @@ export function openDevTcgPack(
   data.gameProfile = { ...data.gameProfile, points: data.gameProfile.points - cost, updated_at: new Date().toISOString() };
   saveDevData(userId, data);
   return { points: data.gameProfile.points, isNew };
+}
+
+/** Adds a copy of a card to the sandbox binder (a reward, not a pull). */
+export function addDevTcgCard(userId: string, cardId: string): void {
+  const data = getDevData(userId);
+  data.sandboxTcgCards = { ...(data.sandboxTcgCards ?? {}), [cardId]: (data.sandboxTcgCards?.[cardId] ?? 0) + 1 };
+  saveDevData(userId, data);
 }
 
 /** How many effects each of the sandbox's cards has unlocked (card id → level). */

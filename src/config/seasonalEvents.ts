@@ -1,3 +1,5 @@
+import { KICKOFF_COUNTDOWN } from "./kickoffCountdown";
+
 /**
  * Seasonal events: limited-time events (unlike competition events, they follow the calendar)
  * with their own shop tab. Everyone who opens the app while one is on is awarded its items
@@ -58,7 +60,7 @@ export const SEASONAL_ITEM_COLOR = "#ef4444";
 
 /** The name of the seasonal event an item belongs to (its banner), or undefined. */
 export const seasonalEventName = (id: string | undefined) =>
-  id ? SEASONAL_EVENTS.find((event) => event.id === id)?.name : undefined;
+  !id ? undefined : id === KICKOFF_COUNTDOWN.id ? KICKOFF_COUNTDOWN.name : SEASONAL_EVENTS.find((event) => event.id === id)?.name;
 
 /** Today in the device's time zone, as "YYYY-MM-DD". */
 export function localDateKey(date: Date): string {

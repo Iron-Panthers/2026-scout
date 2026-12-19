@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { CHILL_HAT_ROOM, ChillBowTie, ChillTopHat } from "@/components/ChillBowTie";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -416,24 +417,31 @@ export default function Dashboard() {
 
         {/* Action Buttons */}
         <div className="grid grid-cols-2 lg:grid-cols-2 gap-4 mb-0">
-          <Button
-            size="lg"
-            className="h-24 text-lg font-semibold flex flex-col gap-2"
-            onClick={() => navigate("/config/")}
-          >
-            <ClipboardList className="h-8 w-8" />
-            Match Scouting
-          </Button>
-          <Button
-            size="lg"
-            variant="secondary"
-            className="h-24 text-lg font-semibold flex flex-col gap-2 items-center"
-          >
-            <Link to="/pit-scouting" className="flex flex-col items-center gap-2">
-              <Wrench className="h-8 w-8" />
-              Pit Scouting
-            </Link>
-          </Button>
+          {/* Each with the Chill Out theme's bow tie under it (only shown with that theme on) */}
+          <div className="relative">
+            <Button
+              size="lg"
+              className="h-24 w-full text-lg font-semibold flex flex-col gap-2"
+              onClick={() => navigate("/config/")}
+            >
+              <ClipboardList className="h-8 w-8" />
+              Match Scouting
+            </Button>
+            <ChillBowTie />
+          </div>
+          <div className="relative">
+            <Button
+              size="lg"
+              variant="secondary"
+              className="h-24 w-full text-lg font-semibold flex flex-col gap-2 items-center"
+            >
+              <Link to="/pit-scouting" className="flex flex-col items-center gap-2">
+                <Wrench className="h-8 w-8" />
+                Pit Scouting
+              </Link>
+            </Button>
+            <ChillBowTie />
+          </div>
           
         </div>
 
@@ -441,7 +449,7 @@ export default function Dashboard() {
         {pitAssignments.length > 0 && (
           <div className="my-8">
           <SectionHeading>Pit Scouting</SectionHeading>
-          <div className="overflow-x-auto pb-4">
+          <div className={`overflow-x-auto pb-4 ${CHILL_HAT_ROOM}`}>
               <div className="flex gap-4 min-w-min items-stretch">
                 {pitAssignments.map((assignment, index) => (
                   <AnimatedContent
@@ -454,7 +462,7 @@ export default function Dashboard() {
                     className="flex-shrink-0 flex"
                   >
                     <Card
-                      className={`w-64 flex flex-col border-2 hover:scale-[1.02] transition-transform cursor-pointer ${
+                      className={`relative w-64 flex flex-col border-2 hover:scale-[1.02] transition-transform cursor-pointer ${
                         assignment.isRescout
                           ? "bg-green-300/25 border-green-400/60"
                           : "bg-green-900/40 border-green-700/50"
@@ -463,6 +471,7 @@ export default function Dashboard() {
                         navigate(`/pit-scouting?team=${assignment.team_number}`)
                       }
                     >
+                      {index === 0 && <ChillTopHat />}
                       <CardHeader className="pb-2">
                         <div className="flex items-center justify-between mb-1 gap-2">
                           {/* Same as the match cards' role pill: pale with dark text on light themes */}
@@ -542,7 +551,7 @@ export default function Dashboard() {
               </p>
             </Card>
           ) : (
-            <div className="overflow-x-auto pb-4">
+            <div className={`overflow-x-auto pb-4 ${CHILL_HAT_ROOM}`}>
               <div className="flex gap-4 min-w-min items-stretch">
                 {matches.map((userMatch, index) => (
                   <AnimatedContent
@@ -555,13 +564,14 @@ export default function Dashboard() {
                     className="flex-shrink-0 flex"
                   >
                     <Card
-                      className={`w-64 flex flex-col ${
+                      className={`relative w-64 flex flex-col ${
                         rescouts.has(`${userMatch.match.id}:${userMatch.role}`)
                           ? getRescoutColor(userMatch.role)
                           : getRoleColor(userMatch.role)
                       } border-2 hover:scale-[1.02] transition-transform cursor-pointer`}
                       onClick={() => handleMatchClick(userMatch)}
                     >
+                      {index === 0 && <ChillTopHat />}
                       <CardHeader className="pb-2">
                         {/* Role pill at the top left, like the pit scouting cards */}
                         <div className="flex items-center justify-between mb-1 gap-2">

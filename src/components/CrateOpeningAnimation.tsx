@@ -441,6 +441,8 @@ interface Props {
   isOpen: boolean;
   tier: CrateTier;
   points: number;
+  /** One of their free crates: opens without points. */
+  free?: boolean;
   ownedCosmetics: string[];
   onOpen: (
     itemId: string
@@ -448,7 +450,7 @@ interface Props {
   onClose: (newPoints?: number) => void;
 }
 
-export function CrateOpeningAnimation({ isOpen, tier, points, ownedCosmetics, onOpen, onClose }: Props) {
+export function CrateOpeningAnimation({ isOpen, tier, points, free = false, ownedCosmetics, onOpen, onClose }: Props) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [isOpening, setIsOpening] = useState(false);
   const [canClose, setCanClose] = useState(false);
@@ -716,7 +718,7 @@ export function CrateOpeningAnimation({ isOpen, tier, points, ownedCosmetics, on
   }
 
   async function handleOpen() {
-    if (isOpening || points < tier.cost) return;
+    if (isOpening || (!free && points < tier.cost)) return;
 
     const { item, rarity } = rollCrate(tier.odds, ownedCosmetics);
     setWonItem(item);
@@ -1040,7 +1042,7 @@ export function CrateOpeningAnimation({ isOpen, tier, points, ownedCosmetics, on
   if (!isOpen) return null;
 
   const config = RARITY_CONFIG[wonRarity];
-  const canAfford = points >= tier.cost;
+  const canAfford = free || points >= tier.cost;
 
   return (
     <>
@@ -1205,7 +1207,7 @@ export function CrateOpeningAnimation({ isOpen, tier, points, ownedCosmetics, on
                       onClick={handleOpen}
                     >
                       <Coins className="h-5 w-5" />
-                      Open Crate — {tier.cost} pts
+                      {free ? "Open Free Crate" : <>Open Crate — {tier.cost} pts</>}
                     </Button>
 
                     <Button

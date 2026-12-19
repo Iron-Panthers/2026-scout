@@ -188,7 +188,7 @@ export default function SeasonalEventAwards() {
               disabled={!revealDone}
               onClick={closeAward}
             >
-              Awesome!
+              Cool!
             </Button>
           )}
         </DialogFooter>

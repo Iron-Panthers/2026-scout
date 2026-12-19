@@ -28,6 +28,7 @@ import TcgCardPage from "./pages/TcgCardPage";
 import { Toaster } from "./components/ui/toaster";
 import AchievementToaster from "./components/AchievementToaster";
 import SeasonalEventAwards from "./components/SeasonalEventAwards";
+import KickoffCountdown from "./components/KickoffCountdown";
 import UpdateBanner from "./components/UpdateBanner";
 import NotificationNavigationListener from "./components/NotificationNavigationListener";
 import GuestDashboard from "./pages/GuestDashboard";
@@ -274,6 +275,7 @@ function App() {
           <Toaster />
           <AchievementToaster />
           <SeasonalEventAwards />
+          <KickoffCountdown />
           <UpdateBanner />
           <NotificationNavigationListener />
         </BrowserRouter>

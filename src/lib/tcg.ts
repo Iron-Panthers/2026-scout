@@ -228,7 +228,9 @@ export async function getFreePackAvailable(userId: string): Promise<boolean> {
 export async function openTcgPack(
   pack: TcgPack & { cards: TcgCard[]; secretCards?: TcgCard[] },
   userId: string,
-  free = false
+  free = false,
+  /** One of their bonus packs of this pack (game profile bonus_tcg_packs, e.g. from the Kickoff Countdown). */
+  bonus = false
 ): Promise<{ points: number; pulled: PulledCard[]; godPack: boolean }> {
   if (isDevModeActive()) {
     if (pack.cards.length === 0) throw new Error("That pack has no cards yet");
@@ -248,14 +250,14 @@ export async function openTcgPack(
     if (secrets.length > 0 && (secretOwed || Math.random() < (cardOdds.secret_rare ?? 0))) {
       cards.push(secrets[Math.floor(Math.random() * secrets.length)]);
     }
-    const result = openDevTcgPack(userId, pack.cost, cards.map((card) => card.id), free);
+    const result = openDevTcgPack(userId, pack.cost, cards.map((card) => card.id), free, bonus ? pack.id : undefined);
     if ("error" in result) throw new Error(result.error);
     if (owed) spendDevGodPack(userId);
     if (secretOwed) spendDevSecretRare(userId);
     return { points: result.points, pulled: cards.map((card, i) => ({ card, isNew: result.isNew[i] })), godPack };
   }
 
-  const { data, error } = await supabase.rpc("open_tcg_pack", { p_pack_id: pack.id, p_free: free });
+  const { data, error } = await supabase.rpc("open_tcg_pack", { p_pack_id: pack.id, p_free: free, p_bonus: bonus });
   if (error) throw error;
   const result = data as { points: number; cards: Array<{ card_id: string; is_new: boolean }>; god_pack?: boolean };
   const byId = new Map([...pack.cards, ...(pack.secretCards ?? [])].map((card) => [card.id, card]));
