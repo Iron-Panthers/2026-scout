@@ -25,9 +25,6 @@ async function eventTeams(event: Event, devUserId?: string): Promise<Array<{ tea
   }
 }
 
-/** How long a pit's popup stays after the pointer leaves it, so it can be moved onto (ms). */
-const POPUP_LINGER_MS = 160;
-
 /**
  * An event's pit map, with each team's pit found on it automatically (from the numbers printed on
  * the map, the first time it's opened) and turned green once the team's been pit scouted, live as
@@ -45,6 +42,7 @@ export function PitMap({
   scoutNames,
   renderActions,
   claimsSelected,
+  highlightTeam,
 }: {
   event: Event;
   /** The signed-in user: teams assigned to anyone else can't be picked. */
@@ -61,6 +59,11 @@ export function PitMap({
    * theirs gone), without waiting for the server.
    */
   claimsSelected?: boolean;
+  /**
+   * With `renderActions` (the manager's map): a team being worked on outside the map (its dialog
+   * open), highlighted like the team whose popup is up.
+   */
+  highlightTeam?: number | null;
 }) {
   const imageUrl = event.scouting_map_url;
   const eventId = event.id;
@@ -78,7 +81,6 @@ export function PitMap({
   // touch screen, whose popup stays until somewhere else is tapped
   const [hovered, setHovered] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
-  const lingerTimer = useRef<number | null>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   // Who each team's open pit scouting assignment is for (assignments go once they're done)
   const [assignmentRows, setAssignmentRows] = useState<Map<number, { scouterId: string | null; updatedAt: string }>>(new Map());
@@ -123,21 +125,9 @@ export function PitMap({
     return () => document.removeEventListener("pointerdown", away);
   }, [pinned]);
 
-  useEffect(
-    () => () => {
-      if (lingerTimer.current !== null) window.clearTimeout(lingerTimer.current);
-    },
-    []
-  );
-  const hoverOn = (team: number) => {
-    if (lingerTimer.current !== null) window.clearTimeout(lingerTimer.current);
-    lingerTimer.current = null;
-    setHovered(team);
-  };
-  const hoverOff = () => {
-    if (lingerTimer.current !== null) window.clearTimeout(lingerTimer.current);
-    lingerTimer.current = window.setTimeout(() => setHovered(null), POPUP_LINGER_MS);
-  };
+  // A hovered (not selected) popup is only there while the pointer's on its team
+  const hoverOn = (team: number) => setHovered(team);
+  const hoverOff = () => setHovered(null);
 
   // Find the teams' pits on a map that hasn't been read yet (then save them for everyone)
   useEffect(() => {
@@ -302,7 +292,11 @@ export function PitMap({
                 aria-disabled={!pickable}
                 aria-label={`Team ${team}${status ? `, ${status}` : ""}`}
                 data-pit={team}
-                onClick={pick}
+                onClick={() => {
+                  pick();
+                  // On the manager's map a click selects the team too, keeping its popup up
+                  if (renderActions) setPinned(team);
+                }}
                 onPointerEnter={(e) => e.pointerType === "mouse" && hoverOn(team)}
                 onPointerLeave={(e) => e.pointerType === "mouse" && hoverOff()}
                 // A tap on a touch screen keeps its popup up
@@ -328,6 +322,34 @@ export function PitMap({
               </polygon>
             );
           })}
+          {/* On the manager's map, a dark green outline: solid over the team under the mouse,
+              pulsing over the one actually selected (clicked or tapped, or one of its dialogs open) */}
+          {(() => {
+            if (!renderActions) return null;
+            const selected = highlightTeam ?? pinned;
+            const outline = (team: number | null, pulsing: boolean) => {
+              const pit = pits.find((each) => each.team === team);
+              if (!pit) return null;
+              const { box } = pit;
+              const corners = box.corners ?? [[0, 0], [1, 0], [1, 1], [0, 1]];
+              return (
+                <polygon
+                  key={`${pulsing ? "selected" : "hovered"}-${pit.team}`}
+                  points={corners.map(([cx, cy]) => `${(box.x + cx * box.w) * 1000},${(box.y + cy * box.h) * 1000}`).join(" ")}
+                  vectorEffect="non-scaling-stroke"
+                  strokeLinejoin="round"
+                  className={`pointer-events-none fill-green-800/25 stroke-green-800 [stroke-width:1.75] ${pulsing ? "pit-select-pulse" : ""}`}
+                  aria-hidden
+                />
+              );
+            };
+            return (
+              <>
+                {hovered !== selected && outline(hovered, false)}
+                {outline(selected, true)}
+              </>
+            );
+          })()}
         </svg>
         {/* A red location marker over the team being scouted (the opened assignment's, or the one
             picked), popping in each time it lands on a team */}
@@ -379,7 +401,10 @@ export function PitMap({
           const claim = claimedBy.get(pit.team);
           const claimName = claim ? claim.scouter_name?.trim() || scoutNames?.get(claim.user_id) : undefined;
           const claimText = !claim ? null : scoutNames && claimName ? claimName : claim.user_id === userId ? "you" : claimName || "another scout";
-          const actions = renderActions?.(pit.team);
+          // Its buttons, and the popup taking the pointer, only once the team's selected (clicked or
+          // tapped): a popup that's only hovered goes as soon as the pointer leaves the team
+          const isSelected = pinned === pit.team;
+          const actions = isSelected ? renderActions?.(pit.team) : null;
           return (
             <div
               ref={popupRef}
@@ -392,8 +417,6 @@ export function PitMap({
                 ...(onLeft ? { right: `calc(${(1 - box.x) * 100}% + 6px)` } : { left: `calc(${(box.x + box.w) * 100}% + 6px)` }),
                 transform: "translateY(-50%)",
               }}
-              onPointerEnter={(e) => e.pointerType === "mouse" && hoverOn(pit.team)}
-              onPointerLeave={(e) => e.pointerType === "mouse" && hoverOff()}
               role={actions ? "dialog" : "tooltip"}
               aria-label={`Team ${pit.team}`}
             >
@@ -413,6 +436,7 @@ export function PitMap({
                 {claimText && !names && <p className="text-yellow-600 dark:text-yellow-400">Being pit scouted by {claimText}</p>}
               </div>
               {actions && <div className="mt-2 flex flex-wrap gap-1.5">{actions}</div>}
+              {renderActions && !isSelected && <p className="mt-1.5 text-[0.7rem] italic text-muted-foreground">Click to select</p>}
             </div>
           );
         })()}

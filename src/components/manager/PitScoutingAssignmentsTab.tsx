@@ -444,6 +444,7 @@ export function PitScoutingAssignmentsTab({
             devUserId={user?.id && isDevEventId(currentEvent.id) ? user.id : undefined}
             scoutNames={scoutNames}
             renderActions={teamActions}
+            highlightTeam={assigningTeam ?? editTarget?.team_num ?? deleteTarget?.team_num ?? null}
           />
         ) : (
           <div className="flex aspect-video items-center justify-center rounded-lg border-2 border-dashed border-border bg-muted p-6 text-center">

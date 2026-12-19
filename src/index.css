@@ -1372,3 +1372,15 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .pit-marker-pop { animation: none; }
 }
+
+/* The selected team on the manager's pit map: a slow, soft pulse */
+.pit-select-pulse {
+  animation: pit-select-pulse 1.6s ease-in-out infinite;
+}
+@keyframes pit-select-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pit-select-pulse { animation: none; opacity: 0.8; }
+}
