@@ -111,11 +111,7 @@ export default function OfflineMatches() {
 
       // Fallback: try to resolve match_id and check again
       if (match.eventCode && match.matchNumber) {
-        const resolvedMatchId = await resolveMatchId(
-          match.eventCode,
-          match.matchNumber,
-          match.role
-        );
+        const resolvedMatchId = await resolveMatchId(match.eventCode, match.matchNumber);
 
         if (resolvedMatchId) {
           const { data, error } = await supabase
@@ -180,7 +176,7 @@ export default function OfflineMatches() {
       let matchId = match.matchId;
       if (!matchId && match.eventCode && match.matchNumber) {
         matchId =
-          (await resolveMatchId(match.eventCode, match.matchNumber, match.role)) ??
+          (await resolveMatchId(match.eventCode, match.matchNumber)) ??
           undefined;
       }
 

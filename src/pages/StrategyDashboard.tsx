@@ -81,7 +81,7 @@ import { endLivePicklist, entryTags } from "@/lib/livePicklists";
 import { TeamTags } from "@/components/strategy/TeamTag";
 import { LiveTeamNote } from "@/components/strategy/LiveTeamNote";
 import { MyPicklistTab } from "@/components/strategy/MyPicklistTab";
-import { EVENT_TEAM_SORTS, SCOUTING_DATA_TYPES, type EventTeamSort, type ScoutingDataType } from "@/lib/strategyData";
+import { SCOUTING_DATA_TYPES, type ScoutingDataType } from "@/lib/strategyData";
 import type { Event } from "@/types";
 
 type PicklistColumnKey = "bank" | "picklist" | "doNotPick";
@@ -415,7 +415,6 @@ export default function StrategyDashboard() {
   const [doNotPickTeams, setDoNotPickTeams] = useState<TBATeamSimple[]>([]);
   const [bankTeams, setBankTeams] = useState<TBATeamSimple[]>([]);
   const [bankSortMode, setBankSortMode] = useState<"number" | "xp" | "scouting">("number");
-  const [eventTeamSort, setEventTeamSort] = useState<EventTeamSort>("number");
   const [teamXpMap, setTeamXpMap] = useState<Map<number, number>>(new Map());
   const [xpLoading, setXpLoading] = useState(false);
   const [xpLoadedEventId, setXpLoadedEventId] = useState<string | null>(null);
@@ -1023,21 +1022,6 @@ export default function StrategyDashboard() {
                 </Popover>
               </div>
             )}
-            {strategyPage === "event" && (
-              <Select value={eventTeamSort} onValueChange={(value) => setEventTeamSort(value as EventTeamSort)}>
-                <SelectTrigger className="mr-auto shrink-0 gap-1.5" aria-label="Sort teams">
-                  <ArrowUpDown className="h-4 w-4 text-muted-foreground" />
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {EVENT_TEAM_SORTS.map(({ value, label }) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
             {!(strategyPage === "dashboard" && matchOpen) && (
               <Select value={selectedPicklistEventId} onValueChange={setSelectedPicklistEventId}>
                 <SelectTrigger className="w-full min-w-0 flex-1 sm:w-64 sm:flex-none" aria-label="Picklist event">
@@ -1312,7 +1296,6 @@ export default function StrategyDashboard() {
             <EventTeamsGrid
               teams={allEventTeams}
               event={selectedPicklistEvent}
-              sort={eventTeamSort}
               userId={user?.id}
               userName={profile?.name ?? null}
               devMode={devMode}

@@ -10,6 +10,8 @@ interface GameCardProps {
   onPlay: () => void;
   /** Set right after this game is bought: plays the unlock animation once it shows as unlocked. */
   playUnlockAnimation?: boolean;
+  /** Where an unlocked game is played instead of here (the Shop's "In your profile"); onPlay goes there. */
+  playElsewhereLabel?: string;
 }
 
 // Unlock animation timing: the latch lifts and pivots open, then the thumbnail fades in.
@@ -53,7 +55,7 @@ function AnimatedLock({ opening }: { opening: boolean }) {
   );
 }
 
-export function GameCard({ game, isUnlocked, userPoints, onBuy, onPlay, playUnlockAnimation = false }: GameCardProps) {
+export function GameCard({ game, isUnlocked, userPoints, onBuy, onPlay, playUnlockAnimation = false, playElsewhereLabel }: GameCardProps) {
   const canAfford = userPoints >= game.cost;
   const [phase, setPhase] = useState<UnlockPhase>("idle");
 
@@ -86,7 +88,13 @@ export function GameCard({ game, isUnlocked, userPoints, onBuy, onPlay, playUnlo
     <button
       onClick={handleClick}
       className="relative flex aspect-square w-full flex-col rounded-lg border border-border bg-card overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors hover:bg-accent/30 active:scale-95"
-      aria-label={isUnlocked ? `Play ${game.name}` : `Buy ${game.name} for ${game.cost} points`}
+      aria-label={
+        isUnlocked
+          ? playElsewhereLabel
+            ? `${game.name}: ${playElsewhereLabel}`
+            : `Play ${game.name}`
+          : `Buy ${game.name} for ${game.cost} points`
+      }
     >
       {/* Thumbnail */}
       <div className="relative min-h-0 flex-1 w-full bg-muted flex items-center justify-center overflow-hidden">
@@ -115,7 +123,11 @@ export function GameCard({ game, isUnlocked, userPoints, onBuy, onPlay, playUnlo
         {/* Play overlay for unlocked games on hover */}
         {isUnlocked && !animating && (
           <div className="absolute inset-0 flex items-center justify-center opacity-0 hover:opacity-100 bg-background/40 transition-opacity">
-            <Play className="w-8 h-8 text-foreground fill-foreground" />
+            {playElsewhereLabel ? (
+              <span className="rounded-full bg-background/80 px-2.5 py-1 text-xs font-medium">{playElsewhereLabel}</span>
+            ) : (
+              <Play className="w-8 h-8 text-foreground fill-foreground" />
+            )}
           </div>
         )}
       </div>

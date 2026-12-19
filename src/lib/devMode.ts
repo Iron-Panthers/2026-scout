@@ -69,6 +69,24 @@ interface DevData {
   sandboxFrcdleSpins?: DevFrcdleSpin[];
   /** Achievements earned in the sandbox (id → when), kept apart from the account's real ones. */
   sandboxAchievements?: Record<string, string>;
+  /** TCG cards pulled in the sandbox (card id → copies), kept apart from the account's real binder. */
+  sandboxTcgCards?: Record<string, number>;
+  /** ScouTCG decks built in the sandbox (from the sandbox's cards), kept apart from the account's. */
+  sandboxTcgDecks?: Array<{ id: string; name: string; card_ids: string[]; updated_at: string }>;
+  /** Effects unlocked on the sandbox's cards (card id → how many, in TCG_CARD_EFFECTS order). */
+  sandboxTcgEffects?: Record<string, number>;
+  /** The effect equipped on each sandbox card (card id → effect id), of those unlocked. */
+  sandboxTcgEquipped?: Record<string, string>;
+  /** The day (YYYY-MM-DD, Pacific) the sandbox last opened its free daily pack. */
+  sandboxLastFreeTcgPack?: string;
+  /** God packs the sandbox is owed: its next pack openings are god packs, one each. */
+  sandboxGodPacks?: number;
+  /** Which of SANDBOX_GOD_PACK_GRANTS this sandbox has already been given. */
+  sandboxGodPackGrants?: string[];
+  /** Secret rares the sandbox is owed: one in each of its next pack openings. */
+  sandboxSecretRares?: number;
+  /** Which of SANDBOX_SECRET_RARE_GRANTS this sandbox has already been given. */
+  sandboxSecretRareGrants?: string[];
   /** Days the app was opened during each seasonal event (event id → "YYYY-MM-DD" days), kept apart from the account's. */
   sandboxSeasonalLogins?: Record<string, string[]>;
   teams: Array<{ team_number: number; nickname: string }>;
@@ -397,6 +415,211 @@ export function buyDevFrcdleSpin(
   data.gameProfile = { ...data.gameProfile, points: data.gameProfile.points - cost, updated_at: new Date().toISOString() };
   saveDevData(userId, data);
   return { spin, points: data.gameProfile.points };
+}
+
+// ---------------------------------------------------------------------------
+// TCG (sandbox stand-in for open_tcg_pack and the binder)
+// ---------------------------------------------------------------------------
+
+/** The sandbox's card binder: copies of each card, by card id. */
+export function getDevTcgBinder(userId: string): Record<string, number> {
+  return getDevData(userId).sandboxTcgCards ?? {};
+}
+
+/**
+ * A sandbox pack: paid from the sandbox's points, with the cards (already rolled) added to the
+ * sandbox binder. Whether each pull is the binder's first copy, in order; an error when it
+ * can't afford it.
+ */
+export function openDevTcgPack(
+  userId: string,
+  cost: number,
+  cardIds: string[],
+  free = false
+): { points: number; isNew: boolean[] } | { error: string } {
+  const data = getDevData(userId);
+  if (free) {
+    if (!devFreeTcgPackAvailable(userId)) return { error: "You've already opened today's free pack. Come back tomorrow!" };
+    data.sandboxLastFreeTcgPack = freeTcgPackDay();
+    cost = 0;
+  }
+  if (data.gameProfile.points < cost) {
+    return { error: `Not enough points. You need ${cost} but have ${data.gameProfile.points}.` };
+  }
+  const binder = { ...(data.sandboxTcgCards ?? {}) };
+  const isNew = cardIds.map((id) => {
+    const first = !binder[id];
+    binder[id] = (binder[id] ?? 0) + 1;
+    return first;
+  });
+  data.sandboxTcgCards = binder;
+  data.gameProfile = { ...data.gameProfile, points: data.gameProfile.points - cost, updated_at: new Date().toISOString() };
+  saveDevData(userId, data);
+  return { points: data.gameProfile.points, isNew };
+}
+
+/** How many effects each of the sandbox's cards has unlocked (card id → level). */
+export function getDevTcgEffects(userId: string): Record<string, number> {
+  return getDevData(userId).sandboxTcgEffects ?? {};
+}
+
+/** The effect equipped on each sandbox card (card id → effect id). */
+export function getDevTcgEquipped(userId: string): Record<string, string> {
+  return getDevData(userId).sandboxTcgEquipped ?? {};
+}
+
+/** Equips one of a sandbox card's unlocked effects. */
+export function equipDevTcgEffect(userId: string, cardId: string, effectId: string): void {
+  const data = getDevData(userId);
+  data.sandboxTcgEquipped = { ...(data.sandboxTcgEquipped ?? {}), [cardId]: effectId };
+  saveDevData(userId, data);
+}
+
+/** Exchanges copies of a sandbox card for the sandbox's points (as exchange_tcg_cards does). */
+export function exchangeDevTcgCards(
+  userId: string,
+  cardId: string,
+  amount: number,
+  valueEach: number
+): { points: number; count: number } | { error: string } {
+  const data = getDevData(userId);
+  const binder = { ...(data.sandboxTcgCards ?? {}) };
+  const have = binder[cardId] ?? 0;
+  if (amount < 1) return { error: "Pick how many to exchange" };
+  if (have < amount) return { error: `You only have ${have} of that card` };
+  if (have === amount) {
+    delete binder[cardId];
+    const effects = { ...(data.sandboxTcgEffects ?? {}) };
+    delete effects[cardId];
+    data.sandboxTcgEffects = effects;
+    const equipped = { ...(data.sandboxTcgEquipped ?? {}) };
+    delete equipped[cardId];
+    data.sandboxTcgEquipped = equipped;
+  } else {
+    binder[cardId] = have - amount;
+  }
+  data.sandboxTcgCards = binder;
+  data.gameProfile = { ...data.gameProfile, points: data.gameProfile.points + valueEach * amount, updated_at: new Date().toISOString() };
+  saveDevData(userId, data);
+  return { points: data.gameProfile.points, count: have - amount };
+}
+
+/** Spends 5 duplicates of a sandbox card on its next effect (as upgrade_tcg_card does). */
+export function upgradeDevTcgCard(
+  userId: string,
+  cardId: string,
+  cost: number,
+  effectIds: readonly string[]
+): { count: number; level: number } | { error: string } {
+  const maxLevel = effectIds.length;
+  const data = getDevData(userId);
+  const binder = { ...(data.sandboxTcgCards ?? {}) };
+  const effects = { ...(data.sandboxTcgEffects ?? {}) };
+  const have = binder[cardId] ?? 0;
+  const level = effects[cardId] ?? 0;
+  if (have === 0) return { error: "You don't have that card" };
+  if (level >= maxLevel) return { error: "That card has every effect already" };
+  if (have - 1 < cost) return { error: `You need ${cost} duplicates to upgrade (you have ${have - 1})` };
+  binder[cardId] = have - cost;
+  effects[cardId] = level + 1;
+  data.sandboxTcgCards = binder;
+  data.sandboxTcgEffects = effects;
+  // The new effect is equipped
+  data.sandboxTcgEquipped = { ...(data.sandboxTcgEquipped ?? {}), [cardId]: effectIds[level] };
+  saveDevData(userId, data);
+  return { count: binder[cardId], level: effects[cardId] };
+}
+
+/** Today, as the free daily pack counts days (midnight to midnight, Pacific time, as on the server). */
+export function freeTcgPackDay(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
+}
+
+/** Whether the sandbox still has today's free pack. */
+export function devFreeTcgPackAvailable(userId: string): boolean {
+  return getDevData(userId).sandboxLastFreeTcgPack !== freeTcgPackDay();
+}
+
+/**
+ * God packs handed to every sandbox, once each (by id): add an id here to give developers' sandboxes
+ * a god pack for their next opening.
+ */
+const SANDBOX_GOD_PACK_GRANTS = ["2026-12-01"];
+
+/** Whether the sandbox's next pack is a god pack it's owed (handing out any new grants first). */
+export function devGodPackOwed(userId: string): boolean {
+  const data = getDevData(userId);
+  const given = data.sandboxGodPackGrants ?? [];
+  const fresh = SANDBOX_GOD_PACK_GRANTS.filter((id) => !given.includes(id));
+  if (fresh.length > 0) {
+    data.sandboxGodPacks = (data.sandboxGodPacks ?? 0) + fresh.length;
+    data.sandboxGodPackGrants = [...given, ...fresh];
+    saveDevData(userId, data);
+  }
+  return (data.sandboxGodPacks ?? 0) > 0;
+}
+
+/** Uses up one god pack the sandbox was owed (once that pack has been opened). */
+export function spendDevGodPack(userId: string): void {
+  const data = getDevData(userId);
+  data.sandboxGodPacks = Math.max(0, (data.sandboxGodPacks ?? 0) - 1);
+  saveDevData(userId, data);
+}
+
+/**
+ * Secret rares handed to every sandbox, once each (by id): add an id here to put a secret rare in
+ * developers' sandboxes' next pack opening.
+ */
+const SANDBOX_SECRET_RARE_GRANTS = ["2026-12-07"];
+
+/** Whether the sandbox's next pack holds a secret rare it's owed (handing out any new grants first). */
+export function devSecretRareOwed(userId: string): boolean {
+  const data = getDevData(userId);
+  const given = data.sandboxSecretRareGrants ?? [];
+  const fresh = SANDBOX_SECRET_RARE_GRANTS.filter((id) => !given.includes(id));
+  if (fresh.length > 0) {
+    data.sandboxSecretRares = (data.sandboxSecretRares ?? 0) + fresh.length;
+    data.sandboxSecretRareGrants = [...given, ...fresh];
+    saveDevData(userId, data);
+  }
+  return (data.sandboxSecretRares ?? 0) > 0;
+}
+
+/** Uses up one secret rare the sandbox was owed (once the pack holding it has been opened). */
+export function spendDevSecretRare(userId: string): void {
+  const data = getDevData(userId);
+  data.sandboxSecretRares = Math.max(0, (data.sandboxSecretRares ?? 0) - 1);
+  saveDevData(userId, data);
+}
+
+type DevTcgDeck = NonNullable<DevData["sandboxTcgDecks"]>[number];
+
+/** The sandbox's ScouTCG decks. */
+export function getDevTcgDecks(userId: string): DevTcgDeck[] {
+  return getDevData(userId).sandboxTcgDecks ?? [];
+}
+
+/** Saves a sandbox deck (a new one when it has no id) and returns it as stored. */
+export function saveDevTcgDeck(userId: string, deck: { id?: string; name: string; card_ids: string[] }): DevTcgDeck {
+  const data = getDevData(userId);
+  const saved: DevTcgDeck = {
+    id: deck.id ?? `dev-deck-${Date.now()}`,
+    name: deck.name,
+    card_ids: deck.card_ids,
+    updated_at: new Date().toISOString(),
+  };
+  const decks = (data.sandboxTcgDecks ?? []).filter((existing) => existing.id !== saved.id);
+  const index = (data.sandboxTcgDecks ?? []).findIndex((existing) => existing.id === saved.id);
+  decks.splice(index === -1 ? decks.length : index, 0, saved);
+  data.sandboxTcgDecks = decks;
+  saveDevData(userId, data);
+  return saved;
+}
+
+export function deleteDevTcgDeck(userId: string, deckId: string): void {
+  const data = getDevData(userId);
+  data.sandboxTcgDecks = (data.sandboxTcgDecks ?? []).filter((deck) => deck.id !== deckId);
+  saveDevData(userId, data);
 }
 
 // ---------------------------------------------------------------------------

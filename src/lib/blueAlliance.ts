@@ -409,12 +409,21 @@ export interface TBATeamRanking {
   rank: number;
   /** Average ranking points per qualification match; null when TBA doesn't report it. */
   rpAverage: number | null;
+  /** Qualification wins, losses and ties; null when TBA doesn't report it. */
+  record: { wins: number; losses: number; ties: number } | null;
 }
 
 /** Each team's current qualification rank at an event, by team number; empty until TBA posts rankings. */
 export async function getEventRankings(eventCode: string): Promise<Map<number, TBATeamRanking>> {
   const data = await tbaFetch<{
-    rankings: Array<{ rank: number; team_key: string; matches_played: number; sort_orders: number[] | null; extra_stats: number[] | null }> | null;
+    rankings: Array<{
+      rank: number;
+      team_key: string;
+      matches_played: number;
+      sort_orders: number[] | null;
+      extra_stats: number[] | null;
+      record: { wins: number; losses: number; ties: number } | null;
+    }> | null;
     sort_order_info: Array<{ name: string }> | null;
     extra_stats_info: Array<{ name: string }> | null;
   }>(`/event/${eventCode}/rankings`);
@@ -425,7 +434,7 @@ export async function getEventRankings(eventCode: string): Promise<Map<number, T
     const score = row.sort_orders?.[scoreIndex];
     const total = row.extra_stats?.[totalIndex];
     const rpAverage = score != null ? score : total != null && row.matches_played > 0 ? total / row.matches_played : null;
-    return [Number(row.team_key.replace(/^frc/, "")), { rank: row.rank, rpAverage }];
+    return [Number(row.team_key.replace(/^frc/, "")), { rank: row.rank, rpAverage, record: row.record ?? null }];
   }));
 }
 

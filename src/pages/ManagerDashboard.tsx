@@ -47,7 +47,7 @@ import {
   getEvents,
   createEventWithMatches,
 } from "@/lib/matches";
-import { updateMatchAssignment } from "@/lib/matches";
+import { updateMatchAssignment, updateMatchAssignments } from "@/lib/matches";
 import { getRostersForEvent, applyRosterToMatches } from "@/lib/rosters";
 import { supabase } from "@/lib/supabase";
 import DashboardHeader from "@/components/DashboardHeader";
@@ -91,9 +91,9 @@ const MANAGER_SUBTITLES = [
   "I love scouting.",
   "Make sure people aren't missing their matches...",
   "6 7",
+  "Have you found verity yet?",
   "Noot Noot",
   "Hi guys",
-  "Make sure to turn off auto pulling when we're done.",
 ];
 
 const NO_SUSPICIOUS = new Map<string, SuspiciousSubmission>();
@@ -177,6 +177,11 @@ export default function ManagerDashboard() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedCell, setSelectedCell] = useState<SelectedCell | null>(null);
+  // Match numbers that can be assigned (have a match row), for the dialog's "to match" range
+  const matchNumbers = useMemo(
+    () => matches.filter((m) => m.matchId).map((m) => m.matchNumber),
+    [matches]
+  );
 
   // Roster state
   const [rosters, setRosters] = useState<Roster[]>([]);
@@ -587,16 +592,17 @@ export default function ManagerDashboard() {
   const suspiciousSubmissions = suspiciousLoad?.eventId === selectedEvent ? suspiciousLoad.byKey : NO_SUSPICIOUS;
 
   const handleAssignScout = useCallback(
-    (profile: Profile) => {
+    (profile: Profile, range?: { from: number; to: number }) => {
       if (!selectedCell) return;
       const slot = selectedCell.slot ?? 1;
+      const role = selectedCell.role;
       const assignmentsKey = slot === 2 ? "assignments2" : "assignments";
 
-      // Find current match for rollback
-      const currentMatch = matches.find(
-        (m) => m.matchNumber === selectedCell.matchNumber
-      );
-      if (!currentMatch?.matchId) {
+      // Every match from `from` to `to` (just the picked one by default) gets this scouter in the role
+      const low = Math.min(range?.from ?? selectedCell.matchNumber, range?.to ?? selectedCell.matchNumber);
+      const high = Math.max(range?.from ?? selectedCell.matchNumber, range?.to ?? selectedCell.matchNumber);
+      const targets = matches.filter((m) => m.matchId && m.matchNumber >= low && m.matchNumber <= high);
+      if (targets.length === 0) {
         toast({
           title: "Error",
           description: "Match not found",
@@ -606,68 +612,43 @@ export default function ManagerDashboard() {
       }
 
       // Capture previous state for rollback
-      const previousAssignment = currentMatch[assignmentsKey]?.[selectedCell.role];
+      const previous = new Map(targets.map((m) => [m.matchNumber, m[assignmentsKey]?.[role]]));
+      const rollback = (description: string) => {
+        setMatches((prevMatches) =>
+          prevMatches.map((match) =>
+            previous.has(match.matchNumber)
+              ? {
+                  ...match,
+                  [assignmentsKey]: {
+                    ...match[assignmentsKey],
+                    [role]: previous.get(match.matchNumber),
+                  },
+                }
+              : match
+          )
+        );
+        toast({ title: "Assignment Failed", description, variant: "destructive" });
+      };
 
       suppressReloadUntilRef.current = Date.now() + 3000;
 
       // 3. Apply the write — sandbox matches update the local fake dataset
       // only; everything else goes to Supabase in the background as before.
-      if (isDevMatchId(currentMatch.matchId)) {
-        const devUserId = devModeStateRef.current.user?.id;
-        if (devUserId) {
-          setDevMatchAssignment(devUserId, currentMatch.matchId, selectedCell.role, slot, profile.id);
-        }
-      } else {
-        updateMatchAssignment(
-          currentMatch.matchId,
-          selectedCell.role,
-          profile.id,
-          slot
+      const devUserId = devModeStateRef.current.user?.id;
+      const devTargets = targets.filter((m) => isDevMatchId(m.matchId!));
+      if (devUserId) {
+        for (const m of devTargets) setDevMatchAssignment(devUserId, m.matchId!, role, slot, profile.id);
+      }
+      const realIds = targets.filter((m) => !isDevMatchId(m.matchId!)).map((m) => m.matchId!);
+      if (realIds.length > 0) {
+        (realIds.length === 1
+          ? updateMatchAssignment(realIds[0], role, profile.id, slot)
+          : updateMatchAssignments(realIds, role, profile.id, slot)
         )
           .then((success) => {
-            if (!success) {
-              // Rollback UI on failure
-              setMatches((prevMatches) =>
-                prevMatches.map((match) =>
-                  match.matchNumber === selectedCell.matchNumber
-                    ? {
-                        ...match,
-                        [assignmentsKey]: {
-                          ...match[assignmentsKey],
-                          [selectedCell.role]: previousAssignment,
-                        },
-                      }
-                    : match
-                )
-              );
-              toast({
-                title: "Assignment Failed",
-                description: "Could not assign scout to match",
-                variant: "destructive",
-              });
-            }
+            if (!success) rollback(targets.length === 1 ? "Could not assign scout to match" : "Could not assign scout to those matches");
           })
-          .catch(() => {
-            // Rollback UI on error
-            setMatches((prevMatches) =>
-              prevMatches.map((match) =>
-                match.matchNumber === selectedCell.matchNumber
-                  ? {
-                      ...match,
-                      [assignmentsKey]: {
-                        ...match[assignmentsKey],
-                        [selectedCell.role]: previousAssignment,
-                      },
-                    }
-                  : match
-              )
-            );
-            toast({
-              title: "Assignment Failed",
-              description: "Network error occurred",
-              variant: "destructive",
-            });
-          });
+          .catch(() => rollback("Network error occurred"));
       }
 
       // 2. Close dialog immediately (instant feedback)
@@ -675,24 +656,25 @@ export default function ManagerDashboard() {
       setSelectedCell(null);
 
       // 1. Update UI immediately (optimistic)
+      const scout = {
+        id: profile.id,
+        name: profile.name || "Unknown",
+        initials: (profile.name || "U")
+          .split(" ")
+          .map((n) => n[0])
+          .join("")
+          .toUpperCase()
+          .slice(0, 2),
+        avatar: profile.avatar_url || "",
+      };
       setMatches((prevMatches) =>
         prevMatches.map((match) =>
-          match.matchNumber === selectedCell.matchNumber
+          previous.has(match.matchNumber)
             ? {
                 ...match,
                 [assignmentsKey]: {
                   ...match[assignmentsKey],
-                  [selectedCell.role]: {
-                    id: profile.id,
-                    name: profile.name || "Unknown",
-                    initials: (profile.name || "U")
-                      .split(" ")
-                      .map((n) => n[0])
-                      .join("")
-                      .toUpperCase()
-                      .slice(0, 2),
-                    avatar: profile.avatar_url || "",
-                  },
+                  [role]: scout,
                 },
               }
             : match
@@ -1674,6 +1656,7 @@ export default function ManagerDashboard() {
           availableScouts={availableScouts}
           onAssignScout={handleAssignScout}
           cosmeticsMap={cosmeticsMap}
+          matchRange={selectedCell ? { from: selectedCell.matchNumber, numbers: matchNumbers } : undefined}
         />
       </main>
     </div>

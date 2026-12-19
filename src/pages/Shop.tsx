@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
+import { BackButton } from "@/components/BackButton";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Coins, ShoppingBag, CheckCircle2, Package, ChevronLeft, ChevronRight, List } from "lucide-react";
+import { Coins, ShoppingBag, CheckCircle2, Package, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { getGameProfile } from "@/lib/gameProfiles";
-import { purchaseCosmetic, openCrate } from "@/lib/shopService";
+import { purchaseCosmetic, openCrate, grantCosmetics } from "@/lib/shopService";
 import { purchaseGame } from "@/lib/gameProfiles";
 import { unlockAchievement } from "@/lib/achievements";
 import { getActiveEvent, isEventWithinWindow } from "@/lib/matches";
@@ -49,7 +50,6 @@ import CosmeticAvatar from "@/components/CosmeticAvatar";
 import { ThemeBackgroundToggle } from "@/components/ThemeBackgroundToggle";
 import { useSettings } from "@/contexts/SettingsContext";
 import { GameCard } from "@/components/GameCard";
-import { GamePlayer } from "@/components/GamePlayer";
 import { CrateOpeningAnimation, CrateVisual } from "@/components/CrateOpeningAnimation";
 import { useToast } from "@/hooks/use-toast";
 import { useRandomSubtitle } from "@/hooks/useRandomSubtitle";
@@ -187,7 +187,6 @@ export default function Shop({
   const [buying, setBuying] = useState(false);
   const [buyGameTarget, setBuyGameTarget] = useState<GameDefinition | null>(null);
   const [buyingGame, setBuyingGame] = useState(false);
-  const [playingGame, setPlayingGame] = useState<GameDefinition | null>(null);
   const [crateOpen, setCrateOpen] = useState(false);
   const [crateTierIndex, setCrateTierIndex] = useState(0);
   // Days signed on during each seasonal event with a sign-on-every-day reward
@@ -202,6 +201,15 @@ export default function Shop({
     setGameProfile(gp);
     setLoading(false);
   }, [user?.id]);
+
+  // Easter egg (the Uncommon Crate's legendary dot): "Find Verity.", with the Verity decoration
+  // and Verity theme. Clicking again just replays the animation.
+  const findVerity = async () => {
+    if (!user?.id) return;
+    void unlockAchievement(user.id, "find_verity");
+    const given = await grantCosmetics(user.id, ["decoration_verity", "theme_verity"]);
+    if (given.length > 0) await loadProfile();
+  };
 
   // Collector: once they own every cosmetic they can always get. The free defaults don't
   // count, and neither do event and seasonal items, which are only around for a while.
@@ -368,10 +376,7 @@ export default function Shop({
         {!embedded && (
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3 ml-5">
-              <Button variant="ghost" size="sm" className="gap-2 px-2" onClick={() => navigate(-1)}>
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </Button>
+              <BackButton onClick={() => navigate(-1)} />
               <div className="flex items-center gap-2 ml-5">
                 <ShoppingBag className="h-6 w-6 text-primary" />
                 <div>
@@ -421,7 +426,7 @@ export default function Shop({
                       {Object.keys(equipped).length === 0
                         ? "No cosmetics equipped"
                         : Object.entries(equipped)
-                            .map(([_slot, id]) => {
+                            .map(([, id]) => {
                               const item = COSMETICS.find((c) => c.id === id);
                               return item ? item.name : null;
                             })
@@ -469,6 +474,7 @@ export default function Shop({
                   onPrevTier={() => setCrateTierIndex((i) => (i - 1 + CRATE_TIERS.length) % CRATE_TIERS.length)}
                   onNextTier={() => setCrateTierIndex((i) => (i + 1) % CRATE_TIERS.length)}
                   onOpenCrate={() => setCrateOpen(true)}
+                  onFindVerity={findVerity}
                 />
               </TabsContent>
               <TabsContent value="games" className="mt-4">
@@ -482,7 +488,9 @@ export default function Shop({
                         isUnlocked={isUnlocked}
                         userPoints={points}
                         onBuy={() => setBuyGameTarget(game)}
-                        onPlay={() => setPlayingGame(game)}
+                        // Games are played from the profile's Games tab, not the Shop
+                        onPlay={() => navigate("/profile?view=games")}
+                        playElsewhereLabel="Play in your profile"
                         playUnlockAnimation={justUnlockedGameId === game.id}
                       />
                     );
@@ -665,16 +673,6 @@ export default function Shop({
         </DialogContent>
       </Dialog>
 
-      {/* Game player overlay */}
-      {playingGame && (
-        <GamePlayer
-          game={playingGame}
-          onClose={() => setPlayingGame(null)}
-          // Bought FRCdle spins come out of the balance shown here
-          onPointsChange={(newPoints) => setGameProfile((prev) => (prev ? { ...prev, points: newPoints } : prev))}
-        />
-      )}
-
       {/* Crate opening animation */}
       <CrateOpeningAnimation
         isOpen={crateOpen}
@@ -698,9 +696,13 @@ interface CratesTabProps {
   onPrevTier: () => void;
   onNextTier: () => void;
   onOpenCrate: () => void;
+  /** The easter egg: the Uncommon Crate's legendary dot was clicked and turned into Verity. */
+  onFindVerity: () => void;
 }
 
-function CratesTab({ points, ownedCosmetics, tier, onPrevTier, onNextTier, onOpenCrate }: CratesTabProps) {
+function CratesTab({ points, ownedCosmetics, tier, onPrevTier, onNextTier, onOpenCrate, onFindVerity }: CratesTabProps) {
+  // Easter egg: the Uncommon Crate's legendary dot turns around to show Verity's face
+  const [verityKey, setVerityKey] = useState<number | null>(null);
   const canAfford = points >= tier.cost;
   const tierIndex = CRATE_TIERS.findIndex((t) => t.id === tier.id);
   const [catalogOpen, setCatalogOpen] = useState(false);
@@ -796,7 +798,29 @@ function CratesTab({ points, ownedCosmetics, tier, onPrevTier, onNextTier, onOpe
           <div className="w-full rounded-lg border border-border/50 bg-muted/30 p-3 space-y-1.5 text-xs">
             {rarityCounts.map(({ rarity, total, owned: ownedCount }) => (
               <div key={rarity} className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: RARITY_CONFIG[rarity].color }} />
+                {tier.id === "uncommon" && rarity === "legendary" ? (
+                  // Looks like every other dot; clicking it is the easter egg
+                  <button
+                    type="button"
+                    aria-label={RARITY_CONFIG[rarity].label}
+                    className="relative h-2 w-2 flex-shrink-0 [perspective:200px]"
+                    onClick={() => {
+                      setVerityKey(Date.now());
+                      onFindVerity();
+                    }}
+                  >
+                    <span
+                      key={verityKey ?? "dot"}
+                      className={`verity-flipper absolute top-1/2 left-1/2 z-10 h-10 w-10 ${verityKey ? "verity-flip" : ""}`}
+                      onAnimationEnd={() => setVerityKey(null)}
+                    >
+                      <span className="verity-face rounded-full" style={{ background: RARITY_CONFIG[rarity].color }} />
+                      <img src="/verity.png" alt="" className="verity-face verity-back" />
+                    </span>
+                  </button>
+                ) : (
+                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: RARITY_CONFIG[rarity].color }} />
+                )}
                 <span className="flex-1 text-muted-foreground">{RARITY_CONFIG[rarity].label}</span>
                 <span className="font-mono text-muted-foreground/70 text-[10px]">
                   {ownedCount}/{total}

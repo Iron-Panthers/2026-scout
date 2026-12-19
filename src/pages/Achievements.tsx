@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
+import { BackButton } from "@/components/BackButton";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Lock } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Lock } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { AchievementIcon } from "@/components/AchievementIcon";
 import { useAuth } from "@/contexts/AuthContext";
@@ -52,10 +52,7 @@ export default function Achievements() {
   return (
     <div className="min-h-screen bg-background my-5">
       <main className="container mx-auto max-w-4xl p-6">
-        <Button variant="ghost" className="mb-6" onClick={() => navigate(-1)}>
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back
-        </Button>
+        <BackButton className="mb-6" onClick={() => navigate(-1)} />
 
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-3xl font-bold">{name} Achievements</h1>

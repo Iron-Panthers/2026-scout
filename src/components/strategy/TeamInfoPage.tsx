@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { BackButton } from "@/components/BackButton";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, ImageOff, Loader2, Play, Search } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { AlertCircle, ImageOff, Loader2, Play, Search } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -701,17 +701,20 @@ function NotesCard({ team, compareKey }: { team: TeamDashboard; compareKey?: Com
 }
 
 /** Everything the event's scouting data says about one team. */
-export function TeamSummary({ team, data, scoutersPerRobot, onSelectTeam, headerAction }: {
+export function TeamSummary({ team, data, scoutersPerRobot, onSelectTeam, headerAction, belowHeader }: {
   team: TeamDashboard;
   data: EventData;
   scoutersPerRobot: 1 | 2;
   onSelectTeam: (teamNumber: number) => void;
   /** Shown at the top right of the team's header card. */
   headerAction?: React.ReactNode;
+  /** Shown right under the team's header card, before the robot's data (e.g. the live picklist's tags and notes). */
+  belowHeader?: React.ReactNode;
 }) {
   return (
     <div className="space-y-4">
       <TeamHeaderCard team={team} data={data} scoutersPerRobot={scoutersPerRobot} action={headerAction} />
+      {belowHeader}
       <FuelCard entries={[{ team, color: "var(--compare-a)" }]} />
       <FuelByMatchCard teams={[team]} />
       <MatchList teamNumber={team.teamNumber} schedule={data.schedule} recentMatches={team.recentMatches} onSelectTeam={onSelectTeam} />
@@ -977,14 +980,10 @@ export function TeamInfoPage({ event, userId, userName, devMode }: {
           <div className="mb-2 flex items-center gap-2">
             {fromMatch && !compare ? (
               // Back through history, so the dashboard reopens that match as it was
-              <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
-                <ArrowLeft className="h-4 w-4" />Match {fromMatch}
-              </Button>
+              <BackButton onClick={() => navigate(-1)} aria-label={`Back to match ${fromMatch}`} />
             ) : (
               // Back to the list keeps the first compared team picked.
-              <Button variant="ghost" size="sm" className="md:hidden" onClick={() => (compare ? setSlots([slots[0], null]) : setSelected(null))}>
-                <ArrowLeft className="h-4 w-4" />All teams
-              </Button>
+              <BackButton className="md:hidden" onClick={() => (compare ? setSlots([slots[0], null]) : setSelected(null))} aria-label="Back to all teams" />
             )}
             <div className="ml-auto flex items-center gap-2">
               <Label htmlFor="recent-matches" className="gap-1 text-xs">

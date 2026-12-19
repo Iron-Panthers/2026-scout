@@ -1,7 +1,8 @@
 import { Button } from "@/components/ui/button";
+import { BackButton } from "@/components/BackButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Mail, Calendar, CheckCircle2, ChevronRight, Camera, MessageCircle, Pencil, Save, Trophy, X } from "lucide-react";
+import { Mail, Calendar, CheckCircle2, ChevronRight, Camera, MessageCircle, Pencil, Save, Trophy, X } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffect, useRef, useState } from "react";
@@ -150,10 +151,7 @@ export default function Profile() {
     <div className="min-h-screen bg-background my-5 w-max">
       <main className="container mx-auto p-6 w-max">
         {/* Back Button */}
-        <Button variant="ghost" className="mb-6" onClick={() => navigate(-1)}>
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back
-        </Button>
+        <BackButton className="mb-6" onClick={() => navigate(-1)} />
 
         {/* Profile Header */}
         <div className="grid grid-col-2">

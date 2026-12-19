@@ -1,3 +1,5 @@
+import type { PitMapLayout } from "@/lib/pitMapBoxes";
+
 // Scout/User Types
 export interface Scout {
   id: string; // Changed from number to string (UUID from database)
@@ -20,6 +22,9 @@ export interface Profile {
   // Gates access to the internal dev/test tools (mirrors is_manager) —
   // separate from `role`, which is just a display label.
   is_developer: boolean;
+  /** Whether they're clocked in at an event right now, and since when. */
+  clocked_in?: boolean;
+  clocked_in_at?: string | null;
   avatar_url: string | null;
   // Push notifications for new messages (Settings → Notifications → Messages)
   message_notifications?: boolean;
@@ -39,6 +44,9 @@ export interface Event {
   start_date: string | null;
   end_date: string | null;
   scouting_map_url: string | null; // URL to the scouting map image
+  // Where each team's pit is on that map, found from the numbers printed on it (lib/pitMap);
+  // for another map (imageUrl not the current one) it's out of date and found again
+  pit_map_layout?: PitMapLayout | null;
   // Scouters assigned per robot each match: 2 = primary + co-scout, 1 = primary only.
   // Missing on sandbox events created before the setting existed; treat that as 2.
   scouters_per_robot?: 1 | 2;
@@ -239,6 +247,8 @@ export interface GameDefinition {
   thumbnailUrl: string;
   /** "contain" shows the whole thumbnail (e.g. a wide logo) instead of cropping it to fill. Defaults to "cover". */
   thumbnailFit?: "cover" | "contain";
+  /** A game built into the app with its own page: playing it opens this route instead of iframeUrl. */
+  route?: string;
 }
 
 export interface GameProfile {

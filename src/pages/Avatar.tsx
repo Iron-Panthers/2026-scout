@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Calendar, Camera, Mail, Map as MapIcon, MessageCircle, Pencil, Save, ShoppingBag, Sparkles, Trash2, Trophy, X } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Calendar, Gamepad2, Camera, Mail, Map as MapIcon, MessageCircle, Pencil, Save, Sparkles, Trash2, Trophy, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -23,6 +24,8 @@ import { ThemeBackgroundToggle } from "@/components/ThemeBackgroundToggle";
 import { SEASONAL_ITEM_COLOR, seasonalEventName } from "@/config/seasonalEvents";
 import CosmeticAvatar from "@/components/CosmeticAvatar";
 import { DeleteUserDialog } from "@/components/DeleteUserDialog";
+import { ProfileGames } from "@/components/ProfileGames";
+import { profileBackTarget } from "@/lib/profileBack";
 import { useToast } from "@/hooks/use-toast";
 import { useRandomSubtitle } from "@/hooks/useRandomSubtitle";
 import { AVATAR_SUBTITLES } from "@/config/headerSubtitles";
@@ -34,7 +37,6 @@ import { AddEventsDialog } from "@/components/AddEventsDialog";
 import { useAchievements } from "@/hooks/useAchievements";
 import { getScoutedEvents, type ScoutedEvent } from "@/lib/scoutingHistory";
 import { AchievementsGrid } from "./Achievements";
-import Shop from "./Shop";
 
 export default function AvatarPage({
   embedded = false,
@@ -54,7 +56,11 @@ export default function AvatarPage({
   const [gameProfile, setGameProfile] = useState<PublicCosmetics | null>(null);
   const [loading, setLoading] = useState(true);
   // What the panel beside the profile shows (chosen with the buttons under it), and which cosmetics
-  const [view, setView] = useState<"cosmetics" | "map" | "achievements">("cosmetics");
+  // ?view=games (from the Shop's Games tab) opens on Games
+  const [searchParams] = useSearchParams();
+  const [view, setView] = useState<"cosmetics" | "map" | "achievements" | "games">(() =>
+    searchParams.get("view") === "games" ? "games" : "cosmetics"
+  );
   const [category, setCategory] = useState<"hats" | "decorations" | "themes">("hats");
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -346,10 +352,11 @@ export default function AvatarPage({
       <div className="max-w-xl mx-auto md:max-w-none px-4 py-5 space-y-5">
         {!embedded && (
           <div className="flex items-center gap-3 ml-5">
-            <Button variant="ghost" size="sm" className="gap-2 px-2" onClick={() => navigate(-1)}>
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Button>
+            <BackButton
+              // Your own profile goes back to the page you came from (never a game you visited from
+              // its Games tab); someone else's goes back a page
+              onClick={() => (routeUserId ? navigate(-1) : navigate(profileBackTarget()))}
+            />
             <div className="flex items-center gap-2 ml-5">
               <Sparkles className="h-6 w-6 text-primary" />
               <div>
@@ -451,7 +458,7 @@ export default function AvatarPage({
                       {Object.keys(equipped).length === 0
                         ? "No cosmetics equipped"
                         : Object.entries(equipped)
-                            .map(([_slot, id]) => {
+                            .map(([, id]) => {
                               const item = COSMETICS.find((c) => c.id === id);
                               return item ? item.name : null;
                             })
@@ -510,11 +517,12 @@ export default function AvatarPage({
                     </div>
                 </div>
                 {/* What the panel beside the profile shows */}
-                <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-4">
+                <div className="mt-4 grid grid-cols-2 gap-2 border-t pt-4">
                   {([
                     { key: "cosmetics", label: "Cosmetics", icon: Sparkles },
                     { key: "map", label: "Map", icon: MapIcon },
                     { key: "achievements", label: "Achievements", icon: Trophy },
+                    { key: "games", label: "Games", icon: Gamepad2 },
                   ] as const).map(({ key, label, icon: Icon }) => (
                     <Button
                       key={key}
@@ -588,6 +596,8 @@ export default function AvatarPage({
               </Card>
             ) : view === "achievements" ? (
               <AchievementsGrid achievements={achievements} />
+            ) : view === "games" ? (
+              viewedId ? <ProfileGames userId={viewedId} isOwn={isOwn} onVisitShop={onVisitShop} /> : null
             ) : loading ? (
               <p className="text-muted-foreground text-center">Loading...</p>
             ) : category === "hats" ? (

@@ -17,10 +17,13 @@ function textColorOn(hex: string): string {
 
 const sameText = (a: LivePicklistTag, b: LivePicklistTag) => a.text.toLowerCase() === b.text.toLowerCase();
 
-export function TeamTagPill({ tag, className = "" }: { tag: LivePicklistTag; className?: string }) {
+/** A tag in its color; `wrap` breaks long text onto more lines instead of cutting it off. */
+export function TeamTagPill({ tag, wrap, className = "" }: { tag: LivePicklistTag; wrap?: boolean; className?: string }) {
   return (
     <span
-      className={`inline-block max-w-full truncate rounded px-1.5 text-[10px] font-semibold leading-4 ${className}`}
+      className={`inline-block max-w-full rounded px-1.5 text-[10px] font-semibold leading-4 ${
+        wrap ? "whitespace-normal wrap-anywhere" : "truncate"
+      } ${className}`}
       style={{ backgroundColor: tag.color, color: textColorOn(tag.color) }}
       title={tag.text}
     >
@@ -30,25 +33,15 @@ export function TeamTagPill({ tag, className = "" }: { tag: LivePicklistTag; cla
 }
 
 /**
- * A team's tags, wrapping onto more lines as needed. With `dots`, just a circle of each
- * tag's color (the text is in the team's info popup), for cards where space is tight.
+ * A team's tags with their full text, wrapping onto more lines as needed (a long tag in a
+ * narrow card wraps inside its pill rather than being cut off).
  */
-export function TeamTags({ tags, dots }: { tags: LivePicklistTag[]; dots?: boolean }) {
+export function TeamTags({ tags }: { tags: LivePicklistTag[] }) {
   return (
-    <span className={`flex min-w-0 flex-wrap ${dots ? "gap-1 py-0.5" : "gap-1"}`}>
-      {tags.map((tag) =>
-        dots ? (
-          <span
-            key={`${tag.text}:${tag.color}`}
-            className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/10"
-            style={{ backgroundColor: tag.color }}
-            title={tag.text}
-            aria-label={tag.text}
-          />
-        ) : (
-          <TeamTagPill key={`${tag.text}:${tag.color}`} tag={tag} />
-        )
-      )}
+    <span className="flex min-w-0 flex-wrap gap-1">
+      {tags.map((tag) => (
+        <TeamTagPill key={`${tag.text}:${tag.color}`} tag={tag} wrap />
+      ))}
     </span>
   );
 }
@@ -109,12 +102,15 @@ export function TeamTagEditor({
   tags,
   existingTags,
   onChange,
+  className,
 }: {
   teamNumber: number;
   tags: LivePicklistTag[];
   /** Tags already made at this event, offered to apply with one tap. */
   existingTags: LivePicklistTag[];
   onChange: (tags: LivePicklistTag[]) => void;
+  /** Sizes the box (e.g. "h-full" to match the box beside it). */
+  className?: string;
 }) {
   const [text, setText] = useState("");
   const [color, setColor] = useState(TAG_COLORS[0]);
@@ -147,7 +143,7 @@ export function TeamTagEditor({
   };
 
   return (
-    <div className="space-y-2 rounded-lg border p-3">
+    <div className={`space-y-2 rounded-xl border bg-card p-3 text-card-foreground shadow-sm ${className ?? ""}`}>
       <div className="flex flex-wrap items-center gap-1.5">
         <Tag className="h-4 w-4 text-muted-foreground" />
         <p className="mr-1 text-sm font-semibold">Tags</p>

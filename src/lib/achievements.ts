@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { addDevAchievement, getDevAchievements, getDevScoutedEventSummaries, isDevModeActive } from "@/lib/devMode";
+import { addDevAchievement, getDevAchievements, getDevPitSubmissions, getDevScoutedEventSummaries, isDevModeActive } from "@/lib/devMode";
 import { getScoutedEvents, type ScoutedEvent } from "@/lib/scoutingHistory";
 
 /**
@@ -30,7 +30,10 @@ export type AchievementIcon =
   | "eye"
   | "trending"
   | "radio"
-  | "message";
+  | "message"
+  | "cards"
+  | "skull"
+  | "cat";
 
 export interface AchievementDefinition {
   id: string;
@@ -51,6 +54,13 @@ export interface AchievementData {
   topScoutEvents: number;
   /** Achievements saved as they happened (user_achievements). */
   unlocked: Set<string>;
+  /** Teams they've pit scouted (each team at each event once), and the most at one event. */
+  pitScouted: PitScoutedCounts;
+}
+
+export interface PitScoutedCounts {
+  teams: number;
+  mostAtOneEvent: number;
 }
 
 export interface AchievementProgress extends AchievementDefinition {
@@ -67,6 +77,18 @@ const isChampionship = (event: ScoutedEvent) => /\b(division|einstein|championsh
 const mostMatchesAtOneEvent = (data: AchievementData) => Math.max(0, ...data.events.map((event) => event.matchesScouted ?? 0));
 /** For achievements earned in the moment: done once it's been unlocked. */
 const unlocked = (id: string) => (data: AchievementData) => (data.unlocked.has(id) ? 1 : 0);
+const pitTeams = (data: AchievementData) => data.pitScouted.teams;
+
+/** Pit scouting counts from someone's submissions: each team at each event counts once. */
+function countPitScouted(submissions: Array<{ event_id: string; team_num: number }>): PitScoutedCounts {
+  const byEvent = new Map<string, Set<number>>();
+  for (const { event_id, team_num } of submissions) {
+    if (!byEvent.has(event_id)) byEvent.set(event_id, new Set());
+    byEvent.get(event_id)!.add(team_num);
+  }
+  const perEvent = [...byEvent.values()].map((teams) => teams.size);
+  return { teams: perEvent.reduce((sum, n) => sum + n, 0), mostAtOneEvent: Math.max(0, ...perEvent) };
+}
 
 export const ACHIEVEMENTS: AchievementDefinition[] = [
   // Scouting
@@ -74,6 +96,18 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
   { id: "matches_25", name: "Getting the Hang of It", description: "Scout 25 matches", icon: "clipboard", measure: matchesScouted, goal: 25 },
   { id: "matches_100", name: "Centurion", description: "Scout 100 matches", icon: "clipboard", measure: matchesScouted, goal: 100 },
   { id: "matches_250", name: "Scouting Machine", description: "Scout 250 matches", icon: "clipboard", measure: matchesScouted, goal: 250 },
+  // Pit scouting
+  { id: "pit_1", name: "Cat ears?", description: "Pit scout a team", icon: "cat", measure: pitTeams, goal: 1 },
+  { id: "pit_10", name: "Cat ears...", description: "Pit scout 10 teams", icon: "cat", measure: pitTeams, goal: 10 },
+  { id: "pit_100", name: "Cat ears!!!", description: "Pit scout 100 teams", icon: "cat", measure: pitTeams, goal: 100 },
+  {
+    id: "pit_event_10",
+    name: "Need... More... Questions...",
+    description: "Pit scout 10 teams at one event",
+    icon: "cat",
+    measure: (d) => d.pitScouted.mostAtOneEvent,
+    goal: 10,
+  },
   { id: "yapper", name: "Yapper", description: "Write 200 words in one comment", icon: "message", measure: unlocked("yapper"), goal: 1 },
   // Events
   { id: "events_1", name: "On the Map", description: "Scout at an event", icon: "map", measure: (d) => d.events.length, goal: 1 },
@@ -121,6 +155,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     goal: 1,
     secret: true,
   },
+  { id: "rip", name: "RIP", description: "Lose 10,000 points on bets", icon: "skull", measure: unlocked("rip"), goal: 1 },
   // FRCdle
   { id: "mythic", name: "Mythic", description: "Get a Mythic roll in FRCdle", icon: "sparkles", measure: unlocked("mythic"), goal: 1, secret: true },
   {
@@ -150,8 +185,37 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     goal: 1,
     secret: true,
   },
+  { id: "frcdle_xp_1k", name: "Roller", description: "Earn 1,000 total xP in FRCdle", icon: "dice", measure: unlocked("frcdle_xp_1k"), goal: 1 },
+  { id: "frcdle_xp_10k", name: "Spinner", description: "Earn 10,000 total xP in FRCdle", icon: "dice", measure: unlocked("frcdle_xp_10k"), goal: 1 },
+  { id: "frcdle_xp_100k", name: "Gambler", description: "Earn 100,000 total xP in FRCdle", icon: "dice", measure: unlocked("frcdle_xp_100k"), goal: 1 },
   // Shop
   { id: "collector", name: "Collector", description: "Own every cosmetic item", icon: "shirt", measure: unlocked("collector"), goal: 1 },
+  {
+    id: "mad_collector",
+    name: "Mad collector",
+    description: "Collect every card in the 2026 Madtown Throwdown pack",
+    icon: "cards",
+    measure: unlocked("mad_collector"),
+    goal: 1,
+  },
+  {
+    id: "dedication",
+    name: "Dedication",
+    description: "Collect every card in the Iron Panthers pack",
+    icon: "cards",
+    measure: unlocked("dedication"),
+    goal: 1,
+  },
+  // Easter eggs
+  {
+    id: "find_verity",
+    name: "Find Verity.",
+    description: "Hey! It's me!",
+    icon: "eye",
+    measure: unlocked("find_verity"),
+    goal: 1,
+    secret: true,
+  },
 ];
 
 export type UnlockableAchievement =
@@ -165,7 +229,14 @@ export type UnlockableAchievement =
   | "frcdle_5026"
   | "theres_nothing"
   | "full_roll"
-  | "collector";
+  | "collector"
+  | "rip"
+  | "frcdle_xp_1k"
+  | "frcdle_xp_10k"
+  | "frcdle_xp_100k"
+  | "mad_collector"
+  | "dedication"
+  | "find_verity";
 
 /**
  * Points each achievement pays (once, when it's earned). The database pays them from its
@@ -173,7 +244,12 @@ export type UnlockableAchievement =
  * supabase/migrations/20261027030_match_achievement_points_to_app.sql,
  * supabase/migrations/20261027050_add_live_picklist_achievements.sql,
  * supabase/migrations/20261102010_add_yapper_achievement.sql and
- * supabase/migrations/20261105040_add_theres_nothing_achievement.sql).
+ * supabase/migrations/20261105040_add_theres_nothing_achievement.sql and
+ * supabase/migrations/20261124050_add_tcg_frcdle_betting_achievements.sql and
+ * supabase/migrations/20261203010_add_find_verity_achievement.sql and
+ * supabase/migrations/20261203020_find_verity_203_points.sql and
+ * supabase/migrations/20261216010_add_dedication_achievement.sql and
+ * supabase/migrations/20261216020_add_pit_scouting_achievements.sql).
  */
 export const ACHIEVEMENT_POINTS: Record<string, number> = {
   first_match: 10,
@@ -199,6 +275,17 @@ export const ACHIEVEMENT_POINTS: Record<string, number> = {
   theres_nothing: 1500,
   full_roll: 200000,
   collector: 1500,
+  rip: 500,
+  frcdle_xp_1k: 100,
+  frcdle_xp_10k: 1000,
+  frcdle_xp_100k: 5000,
+  mad_collector: 3000,
+  dedication: 10000,
+  pit_1: 25,
+  pit_10: 250,
+  pit_100: 2500,
+  pit_event_10: 500,
+  find_verity: 203,
 };
 
 import { ACHIEVEMENT_UNLOCKED_EVENT } from "@/lib/achievementEvents";
@@ -291,7 +378,13 @@ export function getDevAchievementData(userId: string): AchievementData {
     matchesScouted: event.matches,
     submissions: event.matches,
   }));
-  return { events, teamYears: [], topScoutEvents: 0, unlocked: getDevAchievements(userId) };
+  return {
+    events,
+    teamYears: [],
+    topScoutEvents: 0,
+    unlocked: getDevAchievements(userId),
+    pitScouted: countPitScouted(getDevPitSubmissions(userId)),
+  };
 }
 
 /** How many scouters hold each achievement, out of every scouter on the app. */
@@ -327,12 +420,14 @@ export async function getAchievementData(
   // Leaderboards only exist for events the app recorded (not ones the scouter added)
   const recordedEventIds = scouted.filter((event) => !event.addedByScouter).map((event) => event.key);
 
-  const [leaderboards, saved] = await Promise.all([
+  const [leaderboards, saved, pit] = await Promise.all([
     recordedEventIds.length > 0
       ? supabase.from("event_leaderboards").select("event_id, scouter_id, submission_count").in("event_id", recordedEventIds)
       : Promise.resolve({ data: [] as Array<{ event_id: string; scouter_id: string; submission_count: number }>, error: null }),
     supabase.from("user_achievements").select("achievement_id").eq("user_id", userId),
+    supabase.from("pit_scouting_submissions").select("event_id, team_num").eq("scouter_id", userId),
   ]);
+  if (pit.error) console.error("Error loading pit scouting for achievements:", pit.error);
   if (saved.error) console.error("Error loading achievements:", saved.error);
   if (leaderboards.error) console.error("Error loading leaderboards:", leaderboards.error);
 
@@ -350,5 +445,6 @@ export async function getAchievementData(
     teamYears,
     topScoutEvents,
     unlocked: new Set(((saved.data ?? []) as Array<{ achievement_id: string }>).map((row) => row.achievement_id)),
+    pitScouted: countPitScouted((pit.data ?? []) as Array<{ event_id: string; team_num: number }>),
   };
 }

@@ -9,7 +9,7 @@ interface CosmeticAvatarProps {
   initials?: string;
   equippedCosmetics?: Record<string, string>; // slot -> cosmetic id
   /** Size variant — controls the outer wrapper and emoji scale */
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   className?: string;
   /**
    * For grids with many avatars: GIF hats/decorations only animate while on

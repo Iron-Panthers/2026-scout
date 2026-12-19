@@ -1,6 +1,8 @@
 import { useAuth } from "@/contexts/AuthContext";
+import { BackButton } from "@/components/BackButton";
 import { getMatchTeam } from "@/lib/blueAlliance";
 import { getEvents, getMatch } from "@/lib/matches";
+import { canScoutEvent } from "@/lib/eventAccess";
 import { TeamImage } from "@/components/TeamImage";
 import { useState, useEffect } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -22,9 +24,9 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Lock, Coins } from "lucide-react";
+import { Lock, Coins } from "lucide-react";
 import type { GameDefinition, GameProfile } from "@/types";
-import { GAMES } from "@/config/games";
+import { GAMES as ALL_GAMES } from "@/config/games";
 import { getGameProfile, purchaseGame } from "@/lib/gameProfiles";
 import { GameCard } from "@/components/GameCard";
 import { GamePurchaseDialog } from "@/components/GamePurchaseDialog";
@@ -42,10 +44,16 @@ import {
 import { getUserRescouts } from "@/lib/matchRescouts";
 import { SUSPICIOUS_REASON_PREFIX } from "@/lib/suspiciousSubmissions";
 
+
+// Games with their own page (ScouTCG) can't open in the in-match game player
+const GAMES = ALL_GAMES.filter((game) => !game.route);
+
 export default function ScoutConfig() {
   const { match_id: param_match_id } = useParams();
   const [search_params] = useSearchParams();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  // Signed in, with events to pick from, but added to none of them: nothing to scout yet
+  const [noEventAccess, setNoEventAccess] = useState(false);
   const { settings } = useSettings();
   const { devMode } = useDevMode();
   const navigate = useNavigate();
@@ -100,9 +108,13 @@ export default function ScoutConfig() {
         return;
       }
 
-      const events = await getEvents();
+      // Only events this scout has been added to (managers and developers: any; guests: the
+      // active one). Other events can still be looked at in strategy and betting.
+      const allEvents = await getEvents();
       if (cancelled) return;
+      const events = allEvents.filter((event) => canScoutEvent(event, user?.id, profile));
       setAvailableEvents(events);
+      setNoEventAccess(allEvents.length > 0 && events.length === 0);
 
       const activeEvent = events.find((event) => event.is_active);
 
@@ -133,7 +145,7 @@ export default function ScoutConfig() {
     return () => {
       cancelled = true;
     };
-  }, [settings["active-event-code"], devMode, user?.id, param_match_id]);
+  }, [settings["active-event-code"], devMode, user?.id, profile, param_match_id]);
 
   useEffect(() => {
     if (!user?.id || !param_match_id || !role) {
@@ -347,7 +359,7 @@ export default function ScoutConfig() {
     setBuyingGame(null);
   }
 
-  const canStart = role && eventCode && matchNumber > 0;
+  const canStart = role && eventCode && matchNumber > 0 && !noEventAccess;
 
   const startUrl = canStart
     ? (() => {
@@ -430,10 +442,7 @@ export default function ScoutConfig() {
     >
       {/* Back Button */}
       <div className="w-full max-w-sm mx-auto mb-4">
-        <Button variant="ghost" size="sm" onClick={() => navigate(isGuest ? "/guest" : "/dashboard")}>
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Dashboard
-        </Button>
+        <BackButton onClick={() => navigate(isGuest ? "/guest" : "/dashboard")} aria-label="Back to Dashboard" />
       </div>
 
       <div className="flex-1 flex flex-col items-center space-y-3 pb-16">
@@ -479,10 +488,12 @@ export default function ScoutConfig() {
         }`}
         style={{ width: "100%" }}
       >
-        <span>{canStart ? "Start Scouting" : "Configure Match"}</span>
+        <span>{canStart ? "Start Scouting" : noEventAccess ? "Not added to an event" : "Configure Match"}</span>
         {!canStart && (
           <span className="text-xs font-normal">
-            Missing: {getMissingFields().join(", ")}
+            {noEventAccess
+              ? "Ask a manager to add you to the event before scouting."
+              : `Missing: ${getMissingFields().join(", ")}`}
           </span>
         )}
       </Button>

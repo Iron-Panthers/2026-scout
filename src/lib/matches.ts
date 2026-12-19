@@ -234,6 +234,32 @@ export async function updateMatchAssignment(
   return true;
 }
 
+// Puts one scouter (or nobody) in a role's slot for several matches at once.
+export async function updateMatchAssignments(
+  matchIds: string[],
+  role: string,
+  scouterId: string | null,
+  slot: 1 | 2 = 1
+): Promise<boolean> {
+  const column = roleColumn(role as Role, slot);
+  if (!column) {
+    console.error(`Invalid role: ${role}`);
+    return false;
+  }
+  if (matchIds.length === 0) return true;
+
+  const { error } = await supabase
+    .from("matches")
+    .update({ [column]: scouterId })
+    .in("id", matchIds);
+
+  if (error) {
+    console.error("Error updating match assignments:", error);
+    return false;
+  }
+  return true;
+}
+
 // Get matches assigned to a specific user.
 // Pass activeEventOnly=true to restrict results to the currently active event.
 export async function getUserMatches(

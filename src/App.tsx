@@ -1,5 +1,6 @@
 import ScoutingReview from "./pages/ScoutingReview";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { ProfileBackTracker } from "@/lib/profileBack";
 import { AuthProvider } from "./contexts/AuthContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -7,7 +8,6 @@ import Dashboard from "./pages/Dashboard";
 import ManagerDashboard from "./pages/ManagerDashboard";
 import StrategyDashboard from "./pages/StrategyDashboard";
 import StrategyBoard from "./pages/StrategyBoard";
-import Profile from "./pages/Profile";
 import Settings from "./pages/Settings";
 import PitScouting from "./pages/PitScouting";
 import Scouting from "./pages/Scouting";
@@ -23,6 +23,8 @@ import Betting from "./pages/Betting";
 import MatchBetting from "./pages/MatchBetting";
 import Shop from "./pages/Shop";
 import AvatarPage from "./pages/Avatar";
+import ScouTCG from "./pages/ScouTCG";
+import TcgCardPage from "./pages/TcgCardPage";
 import { Toaster } from "./components/ui/toaster";
 import AchievementToaster from "./components/AchievementToaster";
 import SeasonalEventAwards from "./components/SeasonalEventAwards";
@@ -43,6 +45,8 @@ function App() {
         <DevModeProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL}>
           <DevModeBanner />
+          {/* Remembers where your profile's Back button should go */}
+          <ProfileBackTracker />
           {/* Floating messages button, unread badge and in-app message notifications */}
           <MessagesProvider>
           <Routes>
@@ -191,6 +195,24 @@ function App() {
               element={
                 <ProtectedRoute>
                   <Shop />
+                </ProtectedRoute>
+              }
+            />
+            {/* ScouTCG: the card game (played from the profile's Games tab) */}
+            <Route
+              path="/scoutcg"
+              element={
+                <ProtectedRoute>
+                  <ScouTCG />
+                </ProtectedRoute>
+              }
+            />
+            {/* One ScouTCG card from the binder: turn it in 3D, exchange or upgrade it */}
+            <Route
+              path="/scoutcg/card/:cardId"
+              element={
+                <ProtectedRoute>
+                  <TcgCardPage />
                 </ProtectedRoute>
               }
             />

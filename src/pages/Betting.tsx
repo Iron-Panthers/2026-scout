@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { BackButton } from "@/components/BackButton";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  ArrowLeft, TrendingUp, Coins, Trophy, RefreshCw, WifiOff, Zap, Target,
+  TrendingUp, Coins, Trophy, RefreshCw, WifiOff, Zap, Target,
   ChevronLeft, ChevronRight, Clock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,9 @@ import { useDevMode } from "@/contexts/DevModeContext";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { getActiveEvent, isEventWithinWindow } from "@/lib/matches";
 import { unlockAchievement } from "@/lib/achievements";
+
+/** Points lost on bets for the "RIP" achievement. */
+const RIP_POINTS_LOST = 10_000;
 import { getGameProfile } from "@/lib/gameProfiles";
 import { getBulkMatchOdds, getUserBets, blendOddsRedPct, settleMatchBets } from "@/lib/betting";
 import { getMatchLabel, wasUpset } from "@/lib/match13";
@@ -195,13 +199,13 @@ function SpotlightCard({ match, odds, tba, m13, userBetAlliance, m13Loading, onC
       <div className="grid grid-cols-2 gap-3 mb-4">
         <div className="bg-red-900/20 border border-red-700/30 rounded-xl p-4 text-center">
           <div className="text-[10px] text-red-400 font-semibold uppercase tracking-wider mb-1">Red</div>
-          <div className="text-4xl font-black text-red-300">{Math.round(redPct)}%</div>
-          <div className="text-[9px] text-muted-foreground/40 mt-0.5">combined odds</div>
+          <div className="text-4xl font-black tabular-nums text-red-300">{m13 ? Math.round(m13.pred.red_score) : m13Loading ? "…" : "–"}</div>
+          <div className="text-[9px] text-muted-foreground/40 mt-0.5">predicted score</div>
         </div>
         <div className="bg-blue-900/20 border border-blue-700/30 rounded-xl p-4 text-center">
           <div className="text-[10px] text-blue-400 font-semibold uppercase tracking-wider mb-1">Blue</div>
-          <div className="text-4xl font-black text-blue-300">{Math.round(bluePct)}%</div>
-          <div className="text-[9px] text-muted-foreground/40 mt-0.5">combined odds</div>
+          <div className="text-4xl font-black tabular-nums text-blue-300">{m13 ? Math.round(m13.pred.blue_score) : m13Loading ? "…" : "–"}</div>
+          <div className="text-[9px] text-muted-foreground/40 mt-0.5">predicted score</div>
         </div>
       </div>
 
@@ -209,30 +213,14 @@ function SpotlightCard({ match, odds, tba, m13, userBetAlliance, m13Loading, onC
       <div className="flex h-5 rounded overflow-hidden text-[10px] font-bold leading-5 mb-1">
         <div className="flex items-center justify-center bg-red-600/80 transition-all duration-500"
           style={{ width: `${redPct}%`, minWidth: redPct > 0 ? "2rem" : 0 }}>
-          {redPct >= 20 && `${Math.round(redPct)}%`}
+          {redPct >= 20 && `${redPct.toFixed(1)}%`}
         </div>
         <div className="flex items-center justify-center bg-blue-600/80 transition-all duration-500"
           style={{ width: `${bluePct}%`, minWidth: bluePct > 0 ? "2rem" : 0 }}>
-          {bluePct >= 20 && `${Math.round(bluePct)}%`}
+          {bluePct >= 20 && `${bluePct.toFixed(1)}%`}
         </div>
       </div>
 
-      {/* match13 thin bar */}
-      {m13RedPct !== null ? (
-        <>
-          <div className="flex h-1.5 rounded overflow-hidden mt-2">
-            <div className="bg-red-500/40 transition-all" style={{ width: `${m13RedPct}%` }} />
-            <div className="bg-blue-500/40 transition-all" style={{ width: `${100 - m13RedPct}%` }} />
-          </div>
-          <div className="flex justify-between text-[10px] text-muted-foreground/50 mt-0.5">
-            <span>match13 {m13RedPct.toFixed(1)}%</span>
-            {m13 && <span>Pred. {Math.round(m13.pred.red_score)}–{Math.round(m13.pred.blue_score)}</span>}
-            <span>{(100 - m13RedPct).toFixed(1)}%</span>
-          </div>
-        </>
-      ) : m13Loading ? (
-        <div className="h-1.5 rounded bg-muted/40 animate-pulse mt-2" />
-      ) : null}
     </div>
   );
 }
@@ -793,6 +781,12 @@ export default function Betting({
     });
     if (calledUpset) void unlockAchievement(user.id, "upset");
 
+    // RIP: lost 10,000 points (not event currency) on bets that lost
+    const pointsLost = userBets
+      .filter((bet) => bet.status === "lost" && (bet.currency ?? "points") === "points")
+      .reduce((total, bet) => total + bet.amount, 0);
+    if (pointsLost >= RIP_POINTS_LOST) void unlockAchievement(user.id, "rip");
+
     if (!activeEvent) { setLoading(false); return; }
 
     const { data: matchRows, error: matchRowsError } = await supabase
@@ -1033,10 +1027,7 @@ export default function Betting({
           <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 mb-6">
             <div className="flex items-center gap-3">
               {!isInIframe && (
-                <Button variant="ghost" size="sm" className="gap-2 px-2" onClick={() => navigate("/dashboard")}>
-                  <ArrowLeft className="h-4 w-4" />
-                  Back
-                </Button>
+                <BackButton onClick={() => navigate("/dashboard")} />
               )}
             </div>
             <div className="text-left">

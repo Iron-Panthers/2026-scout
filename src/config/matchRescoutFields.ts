@@ -4,11 +4,15 @@
 export const MATCH_RESCOUT_FIELDS = [
   { id: "autoShots", label: "Auto fuel" },
   { id: "teleopShots", label: "Teleop fuel" },
-  { id: "shotPositions", label: "Shooting positions" },
+  // No longer offered; kept so rescouts already assigned with it still merge and read right
+  { id: "shotPositions", label: "Shooting positions", retired: true },
   { id: "robotProblems", label: "Robot problems" },
   { id: "defense", label: "Defense" },
   { id: "comments", label: "Comments" },
 ] as const;
+
+/** The fields a manager can pick for a new rescout. */
+export const PICKABLE_MATCH_RESCOUT_FIELDS = MATCH_RESCOUT_FIELDS.filter((field) => !("retired" in field));
 
 export type MatchRescoutField = (typeof MATCH_RESCOUT_FIELDS)[number]["id"];
 

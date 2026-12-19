@@ -46,13 +46,13 @@ export default function ScoutingReview() {
     try {
       // Try new compression format first
       initialState = decompressState(encoded);
-    } catch (e) {
+    } catch {
       // Fall back to legacy base64url format for old URLs
       console.log("New format failed, trying legacy format...");
       try {
         initialState = decodeLegacyBase64Url(encoded);
         console.log("Successfully decoded legacy format");
-      } catch (legacyError) {
+      } catch {
         console.error("Failed to decode state from URL");
         initialState = null;
       }
@@ -315,11 +315,7 @@ export default function ScoutingReview() {
       setDependencies([...updatedDeps]);
 
       try {
-        const resolved = await resolveMatchId(
-          state.event_code,
-          state.match_number,
-          state.role
-        );
+        const resolved = await resolveMatchId(state.event_code, state.match_number);
 
         if (resolved) {
           updatedDeps[1] = {
@@ -425,7 +421,7 @@ export default function ScoutingReview() {
         description: "Link with manager parameter copied to clipboard",
       });
       setTimeout(() => setLinkCopied(false), 2000);
-    } catch (error) {
+    } catch {
       toast({
         title: "Copy Failed",
         description: "Failed to copy link to clipboard",

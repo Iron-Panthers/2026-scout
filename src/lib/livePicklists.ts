@@ -103,6 +103,11 @@ export interface LivePicklistEntry {
    * notes). Shared with everyone watching.
    */
   note?: string;
+  /**
+   * The robot problem comments (scouting submission ids) the host marked resolved: the "!" on
+   * the team's card only shows while some of its recent ones aren't. Shared with everyone watching.
+   */
+  resolvedProblemIds?: string[];
 }
 
 /** Every distinct tag in use (same text, ignoring case, and color counts once), alphabetically. */

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -39,10 +39,7 @@ export function RescoutConfig({ teamNumber, submission, onCancel, onContinue }: 
   return (
     <div className="rounded-lg border border-border bg-card">
       <div className="p-4 border-b border-border space-y-3">
-        <Button variant="ghost" size="sm" onClick={onCancel}>
-          <ArrowLeft className="h-4 w-4 mr-1" />
-          Back to assignments
-        </Button>
+        <BackButton onClick={onCancel} aria-label="Back to assignments" />
         <div>
           <h2 className="text-2xl font-bold">Rescout Config — Team {teamNumber}</h2>
           <p className="text-sm text-muted-foreground mt-1">
@@ -57,12 +54,12 @@ export function RescoutConfig({ teamNumber, submission, onCancel, onContinue }: 
 
       <div className="divide-y divide-border">
         {rows.map((row) => (
-          <div key={row.id} className="flex items-start gap-3 px-4 py-3">
+          <div key={row.id} className="flex items-center gap-3 px-4 py-3">
             <Checkbox
               id={`rescout-${row.id}`}
               checked={selected.has(row.id)}
               onCheckedChange={(checked) => toggle(row.id, checked === true)}
-              className="mt-1"
+              className="shrink-0"
             />
             {/* min-w-0 + wrap-anywhere: a long answer (even one unbroken word) wraps inside the box */}
             <Label htmlFor={`rescout-${row.id}`} className="min-w-0 flex-1 cursor-pointer flex-col items-stretch gap-1 font-normal">

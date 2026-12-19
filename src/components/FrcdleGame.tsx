@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ChevronLeft, Clock3, Coins, Dices, History, LayoutGrid, LoaderCircle, RotateCw, Search, Trophy } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
+import { AlertCircle, Clock3, Coins, Dices, History, LayoutGrid, LoaderCircle, RotateCw, Search, Trophy } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -196,6 +197,13 @@ function rollSnapshotTeams(spinNumber: string, snapshot: Map<number, SnapshotTea
 }
 
 /** Combined xP of a roll's teams, before clamping. */
+/** Lifetime xP needed for each FRCdle xP achievement (Roller, Spinner, Gambler). */
+const FRCDLE_XP_ACHIEVEMENTS = [
+  [1_000, "frcdle_xp_1k"],
+  [10_000, "frcdle_xp_10k"],
+  [100_000, "frcdle_xp_100k"],
+] as const;
+
 function rollXp(teams: Pick<FoundTeam, "teamNumber" | "xp" | "count">[]): number {
   return teams.reduce((total, team) => total + team.xp * xpMultiplier(team.teamNumber) * team.count, 0);
 }
@@ -400,9 +408,7 @@ function AllTeamsPage({ snapshot, earned, onBack }: {
                 : "Loading teams…"}
             </p>
           </div>
-          <Button size="sm" variant="outline" className="justify-self-end" onClick={onBack}>
-            <ChevronLeft className="mr-1 h-3.5 w-3.5" />Back to roll
-          </Button>
+          <BackButton className="justify-self-end" onClick={onBack} aria-label="Back to roll" />
         </div>
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -521,9 +527,7 @@ function HistoryPage({ rolls, onBack }: { rolls: PastRoll[] | null; onBack: () =
                 : "Loading your spins…"}
             </p>
           </div>
-          <Button size="sm" variant="outline" className="justify-self-end" onClick={onBack}>
-            <ChevronLeft className="mr-1 h-3.5 w-3.5" />Back to roll
-          </Button>
+          <BackButton className="justify-self-end" onClick={onBack} aria-label="Back to roll" />
         </div>
 
         {!rolls && (
@@ -649,9 +653,7 @@ function LeaderboardPage({ onBack }: { onBack: () => void }) {
             <h1 className="text-3xl font-black tracking-tight sm:text-4xl">Leaderboard</h1>
             <p className="mt-1 text-sm text-muted-foreground">Top {LEADERBOARD_SIZE} spins across every scouter</p>
           </div>
-          <Button size="sm" variant="outline" className="justify-self-end" onClick={onBack}>
-            <ChevronLeft className="mr-1 h-3.5 w-3.5" />Back to roll
-          </Button>
+          <BackButton className="justify-self-end" onClick={onBack} aria-label="Back to roll" />
         </div>
 
         {error && (
@@ -1015,6 +1017,15 @@ export function FrcdleGame({ onPointsChange }: { onPointsChange?: (points: numbe
     if (rollAchievements.everyTeam) void unlockAchievement(user?.id, "full_roll");
   }, [rollAchievements, user?.id]);
 
+  // Lifetime xP milestones, once today's roll (if counted) has finished revealing
+  const xpSettled = savedRolls !== null && !isRevealingTeams && !isResolvingTeams;
+  useEffect(() => {
+    if (!xpSettled) return;
+    for (const [goal, id] of FRCDLE_XP_ACHIEVEMENTS) {
+      if (lifetimeXp >= goal) void unlockAchievement(user?.id, id);
+    }
+  }, [xpSettled, lifetimeXp, user?.id]);
+
   if (showHistory) {
     return <HistoryPage rolls={historyRolls} onBack={() => setShowHistory(false)} />;
   }
@@ -1064,8 +1075,10 @@ export function FrcdleGame({ onPointsChange }: { onPointsChange?: (points: numbe
             ))}
           </div>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-0.5 text-xs text-muted-foreground">
-              <p>{spin ? `${spin.purchased ? "Bought spin" : "Daily number"} · ${spin.spin_day}` : "Your number is waiting."}</p>
+            {/* Room for both lines kept, so nothing moves when the points line comes and goes;
+                it gives way to the button rather than running under it */}
+            <div className="min-w-0 flex-1 space-y-0.5 text-xs text-muted-foreground sm:min-h-[2.25rem]">
+              <p className="truncate">{spin ? `${spin.purchased ? "Bought spin" : "Daily number"} · ${spin.spin_day}` : "Your number is waiting."}</p>
               {/* Once the free spin's used, their balance for buying more */}
               {freeSpinUsed && points !== null && (
                 <p>
@@ -1079,10 +1092,12 @@ export function FrcdleGame({ onPointsChange }: { onPointsChange?: (points: numbe
               onClick={startSpin}
               disabled={isLoadingSpin || isRevealing || isRevealingTeams || (freeSpinUsed && !canAffordSpin)}
               title={freeSpinUsed && points !== null && !canAffordSpin ? `You need ${FRCDLE_SPIN_COST} points to buy a spin` : undefined}
-              className="w-full gap-2 sm:w-52"
+              className="w-full shrink-0 gap-2 sm:w-56"
             >
-              {isLoadingSpin || isRevealing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : freeSpinUsed ? <Coins className="h-4 w-4" /> : <Dices className="h-4 w-4" />}
-              {isRevealing || isRevealingTeams ? "Revealing…" : isLoadingSpin ? "Checking spin…" : freeSpinUsed ? `Buy a spin · ${FRCDLE_SPIN_COST} pts` : "Free spin (1)"}
+              {isLoadingSpin || isRevealing ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : freeSpinUsed ? <Coins className="h-4 w-4 shrink-0" /> : <Dices className="h-4 w-4 shrink-0" />}
+              <span className="truncate">
+                {isRevealing || isRevealingTeams ? "Revealing…" : isLoadingSpin ? "Checking spin…" : freeSpinUsed ? `Buy a spin · ${FRCDLE_SPIN_COST} pts` : "Free spin (1)"}
+              </span>
             </Button>
           </div>
           {spin && revealCount === 6 && (
